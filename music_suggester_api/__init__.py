@@ -1,9 +1,11 @@
 import os
-
-from flask import Flask, render_template, request, redirect, url_for, session
+import io
+import mysql.connector
+from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 from werkzeug.security import check_password_hash
+from werkzeug.utils import secure_filename
 from .db import get_db_connection
-
+from . import song as s
 
 def create_app(test_config=None):
     # create and configure the app
@@ -23,12 +25,57 @@ def create_app(test_config=None):
     # ensure the instance folder exists
     os.makedirs(app.instance_path, exist_ok=True)
 
-    @app.route('/')
-    def main():
-        return render_template('index.html')
+    @app.route("/")
+    def index():
+        return redirect(url_for("home"))
 
-    @app.route('/home')
+    def get_recommendations(limit=50):
+        # Songs from the library for the Recommended Songs table.
+        # TODO: no similarity scores yet; each song gets score=None ("—").
+        # Once the FFT comparison is stored/computed, set score and sort by it.
+        db = get_db_connection()
+        try:
+            cursor = db.cursor(dictionary=True)
+            try:
+                cursor.execute(
+                    "SELECT song_id, title, artist, youtube_url "
+                    "FROM songs "
+                    "ORDER BY title, artist "
+                    "LIMIT %s",
+                    (limit,)
+                )
+                songs = cursor.fetchall()
+            finally:
+                cursor.close()
+        finally:
+            db.close()
+
+        for song in songs:
+            song['score'] = None
+        return songs
+
+    @app.route('/home', methods=['GET', 'POST'])
     def home():
+        if request.method == 'POST':
+            # Called by fetch() in javascript.js: return only the table HTML.
+            file = request.files.get('uploaded_file')
+            if not file or file.filename == '':
+                return 'No file uploaded', 400
+            filename = secure_filename(file.filename)
+            print(f"Successfully uploaded {filename}")
+
+            try:
+                songs, error = get_recommendations(), None
+            except mysql.connector.Error as e:
+                print(f"Could not load recommendations: {e}")
+                songs, error = [], 'Could not load songs from the library.'
+
+            return jsonify(
+                recommendations=render_template(
+                    '_recommendations.html', songs=songs, error=error
+                ),
+            )
+
         return render_template('index.html')
 
     @app.route('/login', methods=['GET', 'POST'])
