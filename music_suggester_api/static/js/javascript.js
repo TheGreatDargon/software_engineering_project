@@ -1,6 +1,7 @@
 // Shared page elements: query each fixed element once.
 const audioInput = document.getElementById('audioInput');
 const audioPlayer = document.getElementById('audioPlayer');
+const audioSlider = document.getElementById('slider')
 const playButton = document.getElementById('playButton');
 const playIcon = document.getElementById('playIcon');
 const audioPlayerVisual = playButton.closest('.audioPlayerVisual');
@@ -8,11 +9,13 @@ const dropZone = document.getElementById('drop-zone');
 const trackCard = document.getElementById('track-card');
 const resultsSection = document.getElementById('results');
 const selectionStatus = document.getElementById('selected-track');
-const trackDetails = document.getElementById('track-details');
+const trackTitles = document.querySelectorAll('.track-title');
+const trackArtist = document.getElementById('track-artist');
+const trackFilename = document.getElementById('track-filename');
 const playerStatus = document.getElementById('player-status');
 const clearTrackButton = document.getElementById('clear-track');
 const findSimilarButton = document.getElementById('find-similar');
-const recommendationTable = document.querySelector('table.table');
+const recommendationTable = document.querySelector('#results table.table');
 const headers = Array.from(recommendationTable.querySelectorAll('th.table-header'));
 let selectionVersion = 0;
 let selectedAudioURL = null;
@@ -211,20 +214,35 @@ async function handleFileSelection(event) {
     selectedAudioURL = URL.createObjectURL(file);
     audioPlayer.src = selectedAudioURL;
     selectionStatus.classList.remove('track-error');
-    selectionStatus.textContent = `Selected ${file.name}. Showing sample recommendations.`;
-    trackDetails.textContent = file.name;
+    selectionStatus.textContent = `Selected ${file.name}. Finding recommendations…`;
+    trackFilename.textContent = file.name;
     dropZone.hidden = true;
     trackCard.hidden = resultsSection.hidden = false;
     document.body.classList.add('has-track');
+
+    // Send the upload to Flask and show the returned recommendations.
+    recommendationTable.tBodies[0].replaceChildren();
+    fetch('/home', { method: 'POST', body: new FormData(audioInput.form) })
+        .then(response => {
+            if (!response.ok) throw new Error(`Upload failed: ${response.status}`);
+            return response.json();
+        })
+        .then(data => {
+            if (version !== selectionVersion) return;
+            recommendationTable.tBodies[0].innerHTML = data.recommendations;
+        })
+        .catch(error => {
+            console.error('Error uploading song:', error);
+            if (version === selectionVersion) selectionStatus.textContent = 'Could not get recommendations. Please try again.';
+        });
 
     try {
         await loadMetadataTools();
         if (version !== selectionVersion) return;
         const metadata = await parseBlob(file);
-        console.log(metadata.common);
-        console.log(metadata.format)
+        trackTitles.forEach(el => el.textContent = metadata.common.title);
+        trackArtist.textContent = metadata.common.artist;
         const query = [metadata.common.artist, metadata.common.album].filter(Boolean).join('+');
-        console.log(query)
         if (!query || version !== selectionVersion) return;
         const coverArt = await getiTunesCoverArt(query);
         // A previous selection must never overwrite the current track's artwork.
@@ -242,27 +260,9 @@ async function handleFileSelection(event) {
 
 audioInput.addEventListener('change', handleFileSelection);
 
-// Dynamically add rows for songs that were inputted
-
-function addRow(tableID) {
-    // Get a reference to the table
-    const tableRef = document.getElementById(tableID);
-
-    // Insert a row at the end of the table
-    const newRow = tableRef.insertRow(-1);
-
-    // Insert a cell in the row at index 0
-    const newCell = newRow.insertCell(0);
-    const secondCell = newRow.insertCell(1);
-
-    // Append a text node to the cell
-    const newText = document.createTextNode("New bottom row");
-    const secondText = document.createTextNode("Second column");
-    newCell.appendChild(newText);
-    secondCell.appendChild(secondText);
-}
-
-addRow('inputtedSongs');
+audioSlider.addEventListener('change', () => {
+    audioPlayer.volume = slider.value / 100;
+})
 
 function syncPlayback() {
     setButtonPlaying(playButton, isButtonPlaying(playButton));
@@ -283,7 +283,10 @@ function clearSelection(message = '') {
     selectionVersion++;
     resetPreview();
     audioInput.value = '';
-    trackDetails.textContent = '';
+    trackTitles.forEach(el => el.textContent = '');
+    trackArtist.textContent = '';
+    trackFilename.textContent = '';
+    recommendationTable.tBodies[0].replaceChildren();
     selectionStatus.textContent = message;
     selectionStatus.classList.toggle('track-error', Boolean(message));
     trackCard.hidden = resultsSection.hidden = true;

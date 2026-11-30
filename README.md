@@ -29,11 +29,13 @@ cd .venv
 3. install flask using pip
 
 Required Packages:
+
 ```
 pip install flask mysql-connector-python dotenv
 ```
 
 Optionally:
+
 ```
 pip install -r requirements.txt
 ```
@@ -73,11 +75,13 @@ source .venv/bin/activate.[script file extension here]
 3. Install flask using pip
 
 Required Packages:
+
 ```
 pip install flask mysql-connector-python dotenv
 ```
 
 Optionally:
+
 ```
 pip install -r requirements.txt
 ```

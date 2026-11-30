@@ -15,7 +15,9 @@
         <section class="audioInput" aria-labelledby="upload-heading">
             <h1 id="upload-heading">Find Music <span class="accent">You’ll Love</span></h1>
             <p>Upload a song and discover similar tracks from our library.</p>
-            <input type="file" id="audioInput" accept=".mp3,audio/mpeg">
+            <form action="/home" method="POST" enctype="multipart/form-data">
+                <input type="file" id="audioInput" accept=".mp3,audio/mpeg" name="uploaded_file" required>
+            </form>
 
             <div class="drop-zone" id="drop-zone">
                 <svg class="upload-icon" width="64" height="56" viewBox="0 0 64 56" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -35,11 +37,34 @@
                 <div class="audioPlayerVisual">
                     <button id="playButton" class="playButton" type="button" aria-label="Play preview" aria-pressed="false" disabled><span id="playIcon" class="playIcon" aria-hidden="true">▶</span></button>
                 </div>
-                <div><small>Selected track</small><p id="track-details"></p></div>
-                <button id="clear-track" type="button" aria-label="Remove selected track">×</button>
-                <audio id="audioPlayer" preload="metadata"></audio>
+                <div>
+                    <small>Selected track</small>
+                    <strong class="track-title"></strong>
+                    <button id="clear-track" type="button" aria-label="Remove selected track">×</button>
+                    <audio id="audioPlayer" preload="metadata"></audio>
+                </div>
             </div>
             <p id="player-status" role="status"></p>
+            <div>
+                <table class="table track-info">
+                    <thead>
+                        <tr>
+                            <th scope="col">Title</th>
+                            <th scope="col">Artist</th>
+                            <th scope="col">File</th>
+                            <th scope="col"><label for="slider">Volume</label></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="track-title"></td>
+                            <td id="track-artist"></td>
+                            <td id="track-filename"></td>
+                            <td><input type="range" id="slider" min="0" max="100" value="100"></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
 
             <div class="track-actions">
                 <label class="uploadFile secondary" for="audioInput">＋ Choose Another Song</label>
@@ -49,7 +74,7 @@
 
         <section class="suggested_music" id="results" aria-labelledby="recommendation-heading" hidden>
             <div class="results-heading">
-                <div><h2 id="recommendation-heading">Recommended Songs</h2><p>Sample results from the current demo.</p></div>
+                <div><h2 id="recommendation-heading">Recommended Songs</h2><p>Songs from our library.</p></div>
             </div>
 
             <div class="table-scroll">
@@ -61,19 +86,7 @@
                         <th class="table-header" scope="col" data-sort-type="number" data-sort-key="score" aria-sort="descending"><button type="button" data-sort-column disabled>Similarity<span class="sort-indicator" aria-hidden="true"></span></button></th>
                         <th class="table-header" scope="col">YouTube</th>
                     </tr></thead>
-                    <tbody>
-                        <tr class="table-row" data-score="81">
-                            <td data-row-number>1</td><td>Beats &amp; Rhym</td><td>MACCHO, NORIKIYO, 般若 &amp; DABO</td>
-                            <td><div class="similarity">81% <span class="score-bar" style="--score:81%" aria-hidden="true"></span></div></td>
-                            <td><a class="video-link" href="https://www.youtube.com/results?search_query=Beats+and+Rhym+MACCHO" aria-label="Find Beats and Rhym on YouTube">▶</a></td>
-                        </tr>
-
-                        <tr class="table-row" data-score="79">
-                            <td data-row-number>2</td><td>Chxxai</td><td>Creepy Nuts</td>
-                            <td><div class="similarity">79% <span class="score-bar" style="--score:79%" aria-hidden="true"></span></div></td>
-                            <td><a class="video-link" href="https://www.youtube.com/results?search_query=Chxxai+Creepy+Nuts" aria-label="Find Chxxai on YouTube">▶</a></td>
-                        </tr>
-                    </tbody>
+                    <tbody></tbody>
                 </table>
             </div>
         </section>

@@ -1,0 +1,23 @@
+{# Rows for the Recommended Songs table; returned to javascript.js after an upload. #}
+{% for song in songs %}
+<tr class="table-row" data-score="{{ song.score if song.score is not none else '' }}">
+    <td data-row-number>{{ loop.index }}</td>
+    <td>{{ song.title }}</td>
+    <td>{{ song.artist }}</td>
+    <td>
+        {% if song.score is not none %}
+        <div class="similarity">{{ song.score }}% <span class="score-bar" style="--score:{{ song.score }}%" aria-hidden="true"></span></div>
+        {% else %}
+        <div class="similarity">—</div>
+        {% endif %}
+    </td>
+    <td>
+        {% set link = song.youtube_url or 'https://www.youtube.com/results?search_query=' ~ (song.title ~ ' ' ~ song.artist)|urlencode %}
+        <a class="video-link" href="{{ link }}" target="_blank" rel="noopener" aria-label="Find {{ song.title }} on YouTube">▶</a>
+    </td>
+</tr>
+{% else %}
+<tr class="table-row">
+    <td colspan="5">{{ error or 'No songs in the library yet.' }}</td>
+</tr>
+{% endfor %}
