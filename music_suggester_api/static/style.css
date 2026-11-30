@@ -105,6 +105,53 @@ main {
     text-align: center;
 }
 
+/* CSS for Volume Bar */
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+  border-radius: 9999px;
+}
+
+/* CSS for the Bar */
+
+input[type="range"]::-webkit-slider-runnable-track {
+  background-color: #11101a;
+  border-radius: 9999px;
+  height: 16px;
+}
+
+/* Firefox */
+input[type="range"]::-moz-range-track {
+  background-color: #11101a;
+  border-radius: 9999px;
+  height: 16px;
+}
+
+/* CSS for the thumb */
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  background-color: #a35af9;
+  height: 16px;
+  width: 16px;
+  border-radius: 50%;
+  box-shadow: -408px 0 0 400px #b677fa;
+}
+
+/* Firefox */
+input[type="range"]::-moz-range-thumb {
+  background-color: #a35af9;
+  height: 16px;
+  width: 16px;
+  border-radius: 50%;
+  box-shadow: -408px 0 0 400px #b677fa;
+}
+
 h1, h2,
 p {
     margin: 0;
