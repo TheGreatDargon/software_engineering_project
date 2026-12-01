@@ -2,7 +2,7 @@ import os
 import io
 import mysql.connector
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 from .db import get_db_connection
 from . import song as s
@@ -90,18 +90,19 @@ def create_app(test_config=None):
             try:
                 cursor.execute(
                     "SELECT user_id, username, password_hash "
-                    "FROM users WHERE username = %s",
-                    (username,)
+                    "FROM users WHERE username = %s OR email = %s",
+                    (username, username)
                 )
 
-                user = cursor.fetchone()
+                users = cursor.fetchall()
             finally:
                 cursor.close()
                 db.close()
 
-            if user and check_password_hash(
+            user = next((user for user in users if check_password_hash(
                 user['password_hash'], password
-            ):
+            )), None)
+            if user:
                 session.clear()
                 session['user_id'] = user['user_id']
                 session['username'] = user['username']
@@ -115,8 +116,55 @@ def create_app(test_config=None):
 
         return render_template('login.html')
 
-    @app.route('/sign-up')
+    @app.route('/sign-up', methods=['GET', 'POST'])
     def signUp():
+        if request.method == 'POST':
+            username = request.form.get('username', '').strip()
+            email = request.form.get('email', '').strip()
+            password = request.form.get('password', '')
+
+            if not username or not email or not password:
+                return render_template(
+                    'sign-up.html',
+                    error='Username, email address, and password are required.'
+                )
+
+            db = None
+            cursor = None
+            try:
+                db = get_db_connection()
+                cursor = db.cursor(dictionary=True)
+                cursor.execute(
+                    "SELECT user_id FROM users WHERE username = %s OR email = %s",
+                    (username, email)
+                )
+                if cursor.fetchall():
+                    return render_template(
+                        'sign-up.html',
+                        error='That username or email address is already registered.'
+                    )
+
+                cursor.execute(
+                    "INSERT INTO users (username, email, password_hash) "
+                    "VALUES (%s, %s, %s)",
+                    (username, email, generate_password_hash(password))
+                )
+                db.commit()
+            except mysql.connector.Error as error:
+                if db is not None:
+                    db.rollback()
+                message = 'Registration failed. Please try again.'
+                if error.errno == mysql.connector.errorcode.ER_DUP_ENTRY:
+                    message = 'That username or email address is already registered.'
+                return render_template('sign-up.html', error=message)
+            finally:
+                if cursor is not None:
+                    cursor.close()
+                if db is not None:
+                    db.close()
+
+            return redirect(url_for('login'))
+
         return render_template('sign-up.html')
 
     @app.route('/logout', methods=['POST'])
