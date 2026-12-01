@@ -531,6 +531,17 @@ td:nth-child(2) {
     color: var(--accent);
 }
 
+.auth-error {
+    color: #ff9b9b;
+    background-color: #3a202b;
+    border: 1px solid #b34c61;
+    border-radius: .65rem;
+    padding: .75rem;
+    font-size: .9rem;
+    font-weight: 500;
+    margin-block: 1rem;
+}
+
 .playlists-section {
     width: min(100%, 56rem);
     margin-inline: auto;
