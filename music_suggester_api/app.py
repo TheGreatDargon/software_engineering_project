@@ -4,11 +4,11 @@ import mysql.connector
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
-from .db import get_db_connection
-from . import song as s
+from db import get_db_connection
+import song as s
 
 def create_app(test_config=None):
-    # create and configure the app
+    # create and configure the api
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_mapping(
         SECRET_KEY='dev',
@@ -201,3 +201,6 @@ def create_app(test_config=None):
         return render_template('playlists.html', playlists=user_playlists)
 
     return app
+
+if __name__ == '__main__':
+    create_app().run(debug=True)

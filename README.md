@@ -40,10 +40,16 @@ Optionally:
 pip install -r requirements.txt
 ```
 
-4. Run the App
+4. Move into the music suggester api directory (if not already in the music suggester directory)
 
 ```
-flask --app music_suggester_api run --debug
+cd music_suggester_api
+```
+
+5. Run the App
+
+```
+python app.py
 ```
 
 </details>
@@ -86,10 +92,16 @@ Optionally:
 pip install -r requirements.txt
 ```
 
-4. Run the App
+4. Move into the music suggester api directory (if not already in the music suggester directory)
 
 ```
-flask --app music_suggester_api run --debug
+cd music_suggester_api
+```
+
+5. Run the App
+
+```
+python app.py
 ```
 
 </details>
