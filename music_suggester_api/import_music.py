@@ -1,5 +1,3 @@
-"""Import music-file metadata into the MySQL ``songs`` table."""
-
 # HOW TO RUN
 # python -m music_suggester_api.import_music path_to_your_music_folder
 
@@ -16,7 +14,6 @@ AUDIO_EXTENSIONS = {".mp3", ".wav", ".flac", ".m4a"}
 
 
 def parse_release_date(year):
-    """Convert a tag year such as ``2024`` to a MySQL-compatible date."""
     if not year:
         return None
 
@@ -27,7 +24,6 @@ def parse_release_date(year):
 
 
 def import_folder(folder):
-    """Import supported audio files below *folder* and return import counts."""
     folder = Path(folder).expanduser().resolve()
     if not folder.is_dir():
         raise NotADirectoryError(f"Music folder does not exist: {folder}")
