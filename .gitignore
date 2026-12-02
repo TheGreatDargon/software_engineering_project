@@ -20,5 +20,3 @@ build/
 
 .vscode
 venv
-
-import_music.py
