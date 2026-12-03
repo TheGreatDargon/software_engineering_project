@@ -29,7 +29,7 @@ def create_app(test_config=None):
     def index():
         return redirect(url_for("home"))
 
-    def get_recommendations(limit=50):
+    def get_recommendations(limit=10):
         # Songs from the library for the Recommended Songs table.
         # TODO: no similarity scores yet; each song gets score=None ("—").
         # Once the FFT comparison is stored/computed, set score and sort by it.
