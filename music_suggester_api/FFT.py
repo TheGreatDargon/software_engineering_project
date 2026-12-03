@@ -1,8 +1,11 @@
 #tutorial taken from here: https://www.geeksforgeeks.org/numpy/numpy-for-fast-fourier-transform-fft-analysis/
 #tutorial taken from here: https://librosa.org/doc/main/auto_tutorials/01-intro/01-load.html
+from flask import json
 import numpy as np
 import matplotlib.pyplot as plt
 import librosa
+from pathlib import Path
+import db
 
 #call the function to run a file through FTT analysis
 def analyizeFFT(filePath):
@@ -48,7 +51,61 @@ def analyizeBPM(filePath):
 def cosine_sim(a, b):
     return np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b))
 
+#convert to byte stream to store in db
+def mp3Convert(filePath):
+    file = filePath
+    #only care about storing as much info as we take for the frequency stuff
+    if (librosa.get_duration(path = file) < 75.0):
+        signal, sample_rate = librosa.load(file, duration = librosa.get_duration(path = file))
+    else: 
+        signal, sample_rate = librosa.load(file, offset = 11.0, duration = 60.0)
 
+    # Scale float32 (-1.0 to 1.0) to int16 (-32768 to 32767) and convert to bytes 
+    y_int16 = (np.clip(signal, -1.0, 1.0) * 32767).astype(np.int16)
+    raw_bytes = y_int16.tobytes()
+    return raw_bytes
+
+
+#first we get the info of .music_files into the database IF ITS EMPTY
+location = Path(".music_files")
+conn = db.get_db_connection()
+cursor = conn.cursor() #used as a pointer to go through the databse
+songid = 0
+
+#check if empty, then run
+cursor.execute("SELECT * from song_audio_features")
+tables = cursor.fetchall()
+if not tables:
+
+    for file in location.iterdir():
+        print(str(file))
+        #I think only magnitude is needed but maybe we should store all 3?
+        freq_DB, mag_DB, track_length2 = analyizeFFT(file)
+
+        jsonpayload = { #tolist is to make it possible to save in a json file
+            #"freqency": freq_DB.real.tolist(),
+            "magnitude": mag_DB.real.tolist(),
+            "length": track_length2
+        }
+        jsonstring = json.dumps(jsonpayload)
+        songid += 1
+
+        #waveform_feature can't be null so im assuming that we are trying to store the mp3 as a json
+        raw_bytes = mp3Convert(file)
+        jsonpayload = {
+            "filename": str(file),
+            "audio_base64": str(raw_bytes)
+        }
+        wave_data = json.dumps(jsonpayload)
+        
+        cursor.execute("INSERT INTO song_audio_features(song_id, waveform_features, frequency_features) VALUES (%s, %s, %s)", (songid, wave_data, jsonstring))
+        conn.commit()
+    print("Database populated sucessfully")
+
+#close connection
+cursor.close()
+conn.close()
+    
 #initiate input file given by user
 file = ".music_files/Doechii - Anxiety (Official Video).mp3"
 freq_input, mag_input, track_length1 = analyizeFFT(file)
