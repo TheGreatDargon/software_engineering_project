@@ -1,6 +1,8 @@
 import os
 import io
 import mysql.connector
+import FFT
+import numpy as np
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
@@ -29,18 +31,19 @@ def create_app(test_config=None):
     def index():
         return redirect(url_for("home"))
 
-    def get_recommendations(limit=10):
+    def get_recommendations(file, limit=10):
         # Songs from the library for the Recommended Songs table.
         # TODO: no similarity scores yet; each song gets score=None ("—").
         # Once the FFT comparison is stored/computed, set score and sort by it.
         db = get_db_connection()
         try:
+
             cursor = db.cursor(dictionary=True)
             try:
+                freq_input, mag_input, track_length1 = FFT.analyizeFFT(file)
                 cursor.execute(
-                    "SELECT song_id, title, artist, youtube_url "
-                    "FROM songs "
-                    "ORDER BY title, artist "
+                    "SELECT frequency_features "
+                    "FROM song_audio_features "
                     "LIMIT %s",
                     (limit,)
                 )
@@ -51,7 +54,10 @@ def create_app(test_config=None):
             db.close()
 
         for song in songs:
-            song['score'] = None
+            float_array = np.array(list(song.values()), dtype=float)
+            print(float_array)
+            #will return a float that we might want to type cast to an int for easy use
+            song['score'] = FFT.cosine_sim(mag_input, float_array) * 100
         return songs
 
     @app.route('/home', methods=['GET', 'POST'])
@@ -65,7 +71,7 @@ def create_app(test_config=None):
             print(f"Successfully uploaded {filename}")
 
             try:
-                songs, error = get_recommendations(), None
+                songs, error = get_recommendations(file), None
             except mysql.connector.Error as e:
                 print(f"Could not load recommendations: {e}")
                 songs, error = [], 'Could not load songs from the library.'
