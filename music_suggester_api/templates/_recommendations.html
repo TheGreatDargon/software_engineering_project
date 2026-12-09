@@ -15,9 +15,35 @@
         {% set link = song.youtube_url or 'https://www.youtube.com/results?search_query=' ~ (song.title ~ ' ' ~ song.artist)|urlencode %}
         <a class="video-link" href="{{ link }}" target="_blank" rel="noopener" aria-label="Find {{ song.title }} on YouTube">▶</a>
     </td>
+    {% if session.get('user_id') is not none %}
+    <td>
+        <button type="button" class="add-to-playlist secondary" popovertarget="playlist-dropdown-{{ loop.index }}">Add to Playlist</button>
+        <div id="playlist-dropdown-{{ loop.index }}" class="playlist-dropdown" popover="auto" data-song-id="{{ song.song_id }}" data-add-song-url="{{ url_for('add_song_to_playlist') }}">
+            <div class="playlist-options">
+                {% if playlist_error %}
+                <p>{{ playlist_error }}</p>
+                {% else %}
+                {% for playlist in playlists %}
+                <button type="button" class="playlist-option" data-playlist-id="{{ playlist.playlist_id }}">{{ playlist.playlist_name }}</button>
+                {% else %}
+                <p>No playlists yet.</p>
+                {% endfor %}
+                {% endif %}
+            </div>
+            <button type="button" class="uploadFile secondary" data-create-playlist aria-expanded="false" aria-controls="playlist-create-{{ loop.index }}">Create New Playlist</button>
+            <form id="playlist-create-{{ loop.index }}" class="playlist-create-form" action="{{ url_for('create_playlist') }}" method="post" hidden novalidate>
+                <label for="playlist-name-{{ loop.index }}">Playlist name</label>
+                <input id="playlist-name-{{ loop.index }}" name="playlist_name" type="text" required>
+                <button type="submit" class="uploadFile secondary">Create</button>
+            </form>
+            <p class="playlist-status" role="status"></p>
+        </div>
+        <p class="playlist-status playlist-song-status" role="status"></p>
+    </td>
+    {% endif %}
 </tr>
 {% else %}
 <tr class="table-row">
-    <td colspan="5">{{ error or 'No songs in the library yet.' }}</td>
+    <td colspan="{{ 6 if session.get('user_id') is not none else 5 }}">{{ error or 'No songs in the library yet.' }}</td>
 </tr>
 {% endfor %}

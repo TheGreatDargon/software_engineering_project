@@ -227,7 +227,7 @@ select {
 }
 
 .sign-in, .uploadFile, #find-similar,
-.playButton {
+.playButton, .add-to-playlist {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -251,7 +251,7 @@ select {
 }
 
 :is(.sign-in, .uploadFile, #find-similar,
-.playButton):hover {
+.playButton, .add-to-playlist):hover {
     filter: brightness(1.18);
 }
 
@@ -445,6 +445,79 @@ td:nth-child(2) {
     background: linear-gradient(90deg, #7431d6, #b98af6);
 }
 
+.add-to-playlist {
+    padding: .4rem .65rem;
+    border-radius: .65rem;
+    font-size: .875rem;
+    white-space: nowrap;
+    border-color: #7431d6;
+}
+
+.add-to-playlist:hover,
+.playlist-dropdown .uploadFile:hover,
+.playlist-option:hover,
+.playlist-option:focus-visible  {
+    background-color: #7431d6;
+}
+
+.playlist-dropdown {
+    inset: auto;
+    margin: 0;
+    width: min(16rem, calc(100vw - 1rem));
+    max-height: min(20rem, calc(100vh - 1rem));
+    overflow-y: auto;
+    padding: .75rem;
+    border: 1px solid var(--border);
+    border-radius: .65rem;
+    background: #201b2e;
+    color: inherit;
+    font-size: .875rem;
+    box-shadow: 0 .5rem 1.5rem #0008;
+}
+
+.playlist-option {
+    display: block;
+    width: 100%;
+    padding: .4rem .5rem;
+    border: 0;
+    border-radius: .35rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.playlist-dropdown .uploadFile {
+    margin-top: .75rem;
+    padding: .4rem .65rem;
+    border-radius: .65rem;
+    font-size: inherit;
+    border-color: #7431d6;
+}
+
+.playlist-create-form,
+.playlist-rename-form {
+    display: grid;
+    gap: .5rem;
+    margin-top: .75rem;
+}
+
+.playlist-create-form .uploadFile {
+    margin-top: 0;
+    justify-self: start;
+}
+
+.playlist-status:not(:empty) {
+    margin-top: .5rem;
+}
+
+.playlist-song-status {
+    max-width: 12rem;
+    font-size: .875rem;
+}
+
 .video-link {
     display: inline-block;
     padding: .12rem .45rem;
@@ -506,7 +579,9 @@ td:nth-child(2) {
     text-align: left;
 }
 
-.auth-fields input {
+.auth-fields input,
+.playlist-create-form input,
+.playlist-rename-form input {
     width: 100%;
     padding: .75rem;
     border: 1px solid var(--border);
@@ -567,8 +642,50 @@ td:nth-child(2) {
     overflow-wrap: anywhere;
 }
 
-.playlist-card h2 {
+.playlist-name {
+    display: block;
+    font-size: clamp(1.2rem, 3vw, 1.6rem);
+    font-weight: 700;
     margin-bottom: .35rem;
+}
+
+.playlist-song-count {
+    display: block;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+.playlist-link {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.playlist-card:has(.playlist-link:hover),
+.playlist-card:has(.playlist-link[aria-expanded="true"]) {
+    border-color: var(--accent);
+}
+
+.playlist-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-top: .75rem;
+}
+
+.playlist-rename-form .playlist-actions {
+    margin-top: 0;
+}
+
+.playlist-actions .uploadFile {
+    padding: .4rem .65rem;
+    border-radius: .65rem;
+    font-size: .875rem;
 }
 
 .playlist-empty {
