@@ -77,6 +77,8 @@ def create_app(test_config=None):
             filename = secure_filename(file.filename)
             print(f"Successfully uploaded {filename}")
 
+            print(file)
+
             try:
                 songs, error = get_recommendations(), None
             except mysql.connector.Error as e:
