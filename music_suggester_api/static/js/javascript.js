@@ -510,6 +510,7 @@ if (document.querySelector('.playlists-section')) {
         root.querySelectorAll('[data-rename-playlist]').forEach(button => {
             const form = document.getElementById(button.getAttribute('aria-controls'));
             const actions = button.closest('.playlist-actions');
+            const cancel = form.querySelector('[data-cancel-rename]');
             button.addEventListener('click', () => {
                 form.hidden = false;
                 actions.hidden = true;
@@ -517,17 +518,76 @@ if (document.querySelector('.playlists-section')) {
                 form.elements.playlist_name.focus();
                 form.elements.playlist_name.select();
             });
-            form.querySelector('[data-cancel-rename]').addEventListener('click', () => {
+            cancel.addEventListener('click', () => {
                 form.reset();
                 form.hidden = true;
                 actions.hidden = false;
                 button.setAttribute('aria-expanded', 'false');
                 button.focus();
             });
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                const submit = form.querySelector('[type="submit"]');
+                if (submit.disabled) return;
+                const card = form.closest('.playlist-card');
+                const status = card.querySelector('[data-playlist-status]');
+                const input = form.elements.playlist_name;
+                const body = new FormData(form);
+                status.textContent = '';
+                submit.disabled = cancel.disabled = input.disabled = true;
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST',
+                        headers: { Accept: 'application/json' },
+                        body
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok || response.redirected) {
+                        throw new Error(data.error || 'Could not rename playlist. Please try again.');
+                    }
+                    card.querySelector('.playlist-name').textContent = data.playlist_name;
+                    input.value = input.defaultValue = data.playlist_name;
+                    form.hidden = true;
+                    actions.hidden = false;
+                    button.setAttribute('aria-expanded', 'false');
+                    button.focus();
+                } catch (error) {
+                    status.textContent = error.message;
+                } finally {
+                    submit.disabled = cancel.disabled = input.disabled = false;
+                }
+            });
         });
         root.querySelectorAll('.playlist-delete-form').forEach(form => {
-            form.addEventListener('submit', event => {
-                if (!window.confirm('Delete this playlist?')) event.preventDefault();
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                const submit = form.querySelector('[type="submit"]');
+                if (submit.disabled || !window.confirm('Delete this playlist?')) return;
+                const card = form.closest('.playlist-card');
+                const status = card.querySelector('[data-playlist-status]');
+                status.textContent = '';
+                submit.disabled = true;
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST',
+                        headers: { Accept: 'application/json' },
+                        body: new FormData(form)
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok || response.redirected) {
+                        throw new Error(data.error || 'Could not delete playlist. Please try again.');
+                    }
+                    const list = card.closest('.playlist-list');
+                    card.remove();
+                    if (!list.children.length) {
+                        list.remove();
+                        root.querySelector('[data-no-playlists]').hidden = false;
+                    }
+                } catch (error) {
+                    status.textContent = error.message;
+                } finally {
+                    submit.disabled = false;
+                }
             });
         });
     }

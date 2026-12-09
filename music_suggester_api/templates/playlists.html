@@ -47,6 +47,7 @@
                         <button type="button" class="uploadFile secondary" data-cancel-rename>Cancel</button>
                     </div>
                 </form>
+                <p class="playlist-status" role="status" data-playlist-status></p>
                 <section id="playlist-songs-{{ playlist.playlist_id }}" class="suggested_music" aria-labelledby="playlist-name-{{ playlist.playlist_id }}" hidden>
                     <p class="results-heading" data-playlist-empty{% if playlist.songs %} hidden{% endif %}>This playlist is empty.</p>
                     {% if playlist.songs %}
@@ -55,6 +56,7 @@
                             <thead><tr>
                                 <th class="table-header" scope="col">Song Title</th>
                                 <th class="table-header" scope="col">Artist</th>
+                                <th class="table-header" scope="col">YouTube</th>
                                 <th class="table-header" scope="col">Remove</th>
                             </tr></thead>
                             <tbody>
@@ -62,6 +64,10 @@
                                 <tr class="table-row">
                                     <td>{{ song.title }}</td>
                                     <td>{{ song.artist }}</td>
+                                    <td>
+                                        {% set link = song.youtube_url or 'https://www.youtube.com/results?search_query=' ~ (song.title ~ ' ' ~ song.artist)|urlencode %}
+                                        <a class="video-link" href="{{ link }}" target="_blank" rel="noopener" aria-label="Find {{ song.title }} on YouTube">▶</a>
+                                    </td>
                                     <td>
                                         <form action="{{ url_for('remove_song_from_playlist', playlist_id=playlist.playlist_id, song_id=song.song_id) }}" method="post" data-remove-song>
                                             <input type="hidden" name="csrf_token" value="{{ session['playlist_remove_token'] }}">
@@ -74,14 +80,12 @@
                         </table>
                     </div>
                     {% endif %}
-                    <p class="playlist-status" role="status" data-playlist-status></p>
                 </section>
             </li>
             {% endfor %}
         </ul>
-        {% else %}
-        <p class="playlist-card playlist-empty">No playlists yet. Your saved playlists will appear here.</p>
         {% endif %}
+        <p class="playlist-card playlist-empty" data-no-playlists{% if playlists %} hidden{% endif %}>No playlists yet. Your saved playlists will appear here.</p>
         </div>
     </section>
 </main>

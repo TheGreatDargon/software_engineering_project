@@ -348,28 +348,33 @@ def create_app(test_config=None):
 
     @app.route('/playlists/<int:playlist_id>/<action>', methods=['POST'])
     def manage_playlist(playlist_id, action):
+        wants_json = request.accept_mimetypes.best == 'application/json'
         if action not in ('rename', 'delete'):
+            if wants_json:
+                return jsonify(error='Invalid playlist action.'), 404
             abort(404)
         if session.get('user_id') is None:
+            if wants_json:
+                return jsonify(error='Please sign in to manage playlists.'), 401
             return redirect(url_for('login'))
 
         token = session.get('playlist_remove_token')
         if not token or not compare_digest(
             request.form.get('csrf_token', '').encode(), token.encode()
         ):
+            if wants_json:
+                return jsonify(error='Invalid CSRF token. Please refresh the page and try again.'), 400
             abort(400)
 
-        selected_id = request.form.get('selected_playlist_id', type=int)
-        return_url = url_for('playlists', playlist_id=selected_id)
         if action == 'rename':
             name = request.form.get('playlist_name', '').strip()
             if not name or len(name) > 255:
-                flash(
-                    'Enter a playlist name.' if not name else
-                    'Playlist names must be 255 characters or fewer.',
-                    'playlist-error'
-                )
-                return redirect(return_url, code=303)
+                message = ('Enter a playlist name.' if not name else
+                           'Playlist names must be 255 characters or fewer.')
+                if wants_json:
+                    return jsonify(error=message), 400
+                flash(message, 'playlist-error')
+                return redirect(url_for('playlists'), code=303)
 
         db = cursor = None
         try:
@@ -384,6 +389,8 @@ def create_app(test_config=None):
             )
             if cursor.fetchone() is None:
                 db.rollback()
+                if wants_json:
+                    return jsonify(error='Playlist not found.'), 404
                 abort(404)
             if action == 'rename':
                 cursor.execute(
@@ -396,22 +403,27 @@ def create_app(test_config=None):
                     "DELETE FROM playlists WHERE playlist_id = %s AND user_id = %s",
                     (playlist_id, session['user_id'])
                 )
-                if selected_id == playlist_id:
-                    return_url = url_for('playlists')
             db.commit()
         except mysql.connector.Error as error:
             if db is not None:
                 db.rollback()
             print(f"Could not {action} playlist: {error}")
-            flash(f'Could not {action} playlist. Please try again.', 'playlist-error')
-            return redirect(url_for('playlists', playlist_id=selected_id), code=303)
+            message = f'Could not {action} playlist. Please try again.'
+            if wants_json:
+                return jsonify(error=message), 500
+            flash(message, 'playlist-error')
+            return redirect(url_for('playlists'), code=303)
         finally:
             if cursor is not None:
                 cursor.close()
             if db is not None:
                 db.close()
 
-        return redirect(return_url, code=303)
+        if wants_json:
+            if action == 'rename':
+                return jsonify(success=True, playlist_name=name)
+            return jsonify(success=True)
+        return redirect(url_for('playlists'), code=303)
 
     @app.route('/playlists')
     def playlists():
@@ -446,7 +458,7 @@ def create_app(test_config=None):
                     playlists_by_id[playlist['playlist_id']] = playlist
                 if user_playlists:
                     cursor.execute(
-                        "SELECT ps.playlist_id, s.song_id, s.title, s.artist "
+                        "SELECT ps.playlist_id, s.song_id, s.title, s.artist, s.youtube_url "
                         "FROM playlist_songs ps "
                         "JOIN songs s ON ps.song_id = s.song_id "
                         "JOIN playlists p ON ps.playlist_id = p.playlist_id "
