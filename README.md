@@ -1,6 +1,6 @@
 # software_engineering_project
 
-A Flask-based web application for suggesting songs based on similarity. Using a mysql database custom javascript, css, and python. It allows users to upload their song to the application and get songs from our database that are similar. Users can also sign-in and create a playlist of songs from the suggested songs they have been given.
+A Flask-based web application for suggesting songs based on similarity. Using a MySQL database custom JavaScript, CSS, and Python. It allows users to upload their song to the application and get songs from our database that are similar. Users can also sign-in and create a playlist of songs from the suggested songs they have been given.
 
 ---
 
@@ -24,7 +24,7 @@ The Playlists page houses the playlists that users create which house the songs 
 
 ### Database
 
-The database is written for mysql, the database is not included in the repository. To create your own database you can run the sql script on your own mysql server.
+The database is written in MySQL, the database is not included in the repository. To create your own database you can run the MySQL script on your own MySQL server.
 
 ## Project Structure
 
@@ -70,7 +70,7 @@ Flask 3.1.3
 1. Setup the Virtual Environment
 
 ```
-python3 -m .venv venv
+python3 -m venv .venv
 ```
 
 2. Change to your venv directory
@@ -196,7 +196,7 @@ Signed in users can see their created playlists, create a new playlist, view pla
 | `/`          | Directs to home page              |
 | `/home`      | Home page for uploading songs     |
 | `/sign-up`   | User sign up page                 |
-| `/login`     | Staff registration page           |
+| `/login`     | User log in page                  |
 | `/logout`    | Logout current user               |
 | `/playlists` | Stores playlists created by users |
 
