@@ -46,23 +46,6 @@ function loadMetadataTools() {
     return metadataToolsPromise;
 }
 
-var player;
-function onYouTubeIframeAPIReady() {
-    player = new YT.Player('youtubeButton', {
-        height: '0',
-        width: '0',
-        videoId: '6-gUFisDUvM?si=R0VMdl2i4ZBISjVe', // Replace with your video ID
-    });
-}
-
-function playVideo() {
-    if (player) player.playVideo();
-}
-
-function stopVideo() {
-    if (player) player.pauseVideo();
-}
-
 // Sorting Table Javascript
 
 function setAriaSortAttributes(headers, index) {
@@ -564,6 +547,7 @@ if (document.querySelector('.playlists-section')) {
                 const submit = form.querySelector('[type="submit"]');
                 if (submit.disabled || !window.confirm('Delete this playlist?')) return;
                 const card = form.closest('.playlist-card');
+                const panelId = card.querySelector('[data-playlist-toggle]').getAttribute('aria-controls');
                 const status = card.querySelector('[data-playlist-status]');
                 status.textContent = '';
                 submit.disabled = true;
@@ -577,12 +561,12 @@ if (document.querySelector('.playlists-section')) {
                     if (!response.ok || response.redirected) {
                         throw new Error(data.error || 'Could not delete playlist. Please try again.');
                     }
-                    const list = card.closest('.playlist-list');
-                    card.remove();
-                    if (!list.children.length) {
-                        list.remove();
-                        root.querySelector('[data-no-playlists]').hidden = false;
-                    }
+                    // Creation can replace the cards while this request is pending.
+                    root.querySelector(`#${panelId}`)?.closest('.playlist-card').remove();
+                    const list = root.querySelector('.playlist-list');
+                    const isEmpty = !list || list.children.length === 0;
+                    if (isEmpty) list?.remove();
+                    root.querySelector('[data-no-playlists]').hidden = !isEmpty;
                 } catch (error) {
                     status.textContent = error.message;
                 } finally {
