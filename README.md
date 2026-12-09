@@ -206,4 +206,4 @@ Signed in users can see their created playlists, create a new playlist, view pla
 
 * **Backend:** Flask, JS, mysql.connector, werkzeug.security, werkzeug.utils, db, song, FFT
 * **Frontend:** HTML, CSS, JS
-* **Database:** Mysql
+* **Database:** MySQL
