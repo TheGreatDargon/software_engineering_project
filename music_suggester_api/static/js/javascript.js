@@ -114,11 +114,136 @@ headers.forEach((header, index) => {
     });
 });
 
-// Audio Javascript
+// Playlist dropdowns use native popovers for toggling and outside click dismissal
+function positionPlaylistDropdown(menu) {
+    if (!menu.matches(':popover-open')) return;
+    const button = menu.previousElementSibling.getBoundingClientRect();
+    const gap = 8;
+    const left = Math.max(gap, Math.min(button.right - menu.offsetWidth,
+        window.innerWidth - menu.offsetWidth - gap));
+    const top = button.bottom + gap + menu.offsetHeight <= window.innerHeight - gap
+        ? button.bottom + gap
+        : Math.max(gap, button.top - menu.offsetHeight - gap);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+}
 
-audioInput.addEventListener('change', () => {
-    // Once backend is setup fetch the cover art for the song
-})
+// Capture beforetoggle so this also works for rows inserted after an upload
+recommendationTable.addEventListener('beforetoggle', event => {
+    const menu = event.target;
+    if (!menu.matches('.playlist-dropdown') || event.newState !== 'open') return;
+    requestAnimationFrame(() => positionPlaylistDropdown(menu));
+}, true);
+
+recommendationTable.addEventListener('click', event => {
+    const button = event.target.closest('[data-create-playlist]');
+    if (!button) return;
+    const menu = button.closest('.playlist-dropdown');
+    const form = menu.querySelector('.playlist-create-form');
+    menu.querySelector('.playlist-status').textContent = '';
+    form.hidden = !form.hidden;
+    button.setAttribute('aria-expanded', String(!form.hidden));
+    positionPlaylistDropdown(menu);
+    if (!form.hidden) form.elements.playlist_name.focus({ preventScroll: true });
+});
+
+recommendationTable.addEventListener('click', async event => {
+    const option = event.target.closest('.playlist-option');
+    if (!option || option.disabled) return;
+    const menu = option.closest('.playlist-dropdown');
+    if (menu.dataset.addingSong) return;
+    menu.dataset.addingSong = 'true';
+    option.disabled = true;
+    const status = menu.querySelector('.playlist-status');
+    const rowStatus = menu.nextElementSibling;
+    rowStatus.textContent = '';
+    status.textContent = 'Adding song…';
+    positionPlaylistDropdown(menu);
+    try {
+        const response = await fetch(menu.dataset.addSongUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                playlist_id: Number(option.dataset.playlistId),
+                song_id: Number(menu.dataset.songId)
+            })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not add song to playlist. Please try again.');
+        status.textContent = '';
+        rowStatus.textContent = data.message;
+        if (menu.matches(':popover-open')) menu.hidePopover();
+    } catch (error) {
+        status.textContent = error.message;
+        if (!menu.matches(':popover-open')) rowStatus.textContent = error.message;
+    } finally {
+        delete menu.dataset.addingSong;
+        option.disabled = false;
+        positionPlaylistDropdown(menu);
+    }
+});
+
+recommendationTable.addEventListener('submit', async event => {
+    const form = event.target;
+    if (!form.matches('.playlist-create-form')) return;
+    event.preventDefault();
+    const menu = form.closest('.playlist-dropdown');
+    const status = menu.querySelector('.playlist-status');
+    const input = form.elements.playlist_name;
+    const name = input.value.trim();
+    if (!name || Array.from(name).length > 255) {
+        status.textContent = !name ? 'Enter a playlist name.'
+            : 'Playlist names must be 255 characters or fewer.';
+        positionPlaylistDropdown(menu);
+        input.focus({ preventScroll: true });
+        return;
+    }
+    const submit = form.querySelector('[type="submit"]');
+    if (submit.disabled) return;
+    submit.disabled = input.disabled = true;
+    status.textContent = 'Creating playlist…';
+    positionPlaylistDropdown(menu);
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ playlist_name: name })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not create playlist. Please try again.');
+        recommendationTable.querySelectorAll('.playlist-options').forEach(list => {
+            const options = data.playlists.map(playlist => {
+                const option = document.createElement('button');
+                option.type = 'button';
+                option.className = 'playlist-option';
+                option.dataset.playlistId = playlist.playlist_id;
+                option.textContent = playlist.playlist_name;
+                return option;
+            });
+            list.replaceChildren(...options);
+            positionPlaylistDropdown(list.closest('.playlist-dropdown'));
+        });
+        status.textContent = data.message;
+        form.reset();
+        form.hidden = true;
+        menu.querySelector('[data-create-playlist]').setAttribute('aria-expanded', 'false');
+    } catch (error) {
+        status.textContent = error.message;
+    } finally {
+        submit.disabled = input.disabled = false;
+        positionPlaylistDropdown(menu);
+    }
+});
+
+// Close on scrolling or resizing rather than leaving a menu away from its button
+function closePlaylistDropdown(event) {
+    if (event.target instanceof Element && event.target.closest('.playlist-dropdown')) return;
+    recommendationTable.querySelector('.playlist-dropdown:popover-open')?.hidePopover();
+}
+document.addEventListener('scroll', closePlaylistDropdown, true);
+window.addEventListener('resize', closePlaylistDropdown);
+
+// Audio Javascript
 
 async function playAudio() {
     if (!selectedAudioURL) return;

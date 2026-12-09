@@ -7,18 +7,101 @@
     <section class="playlists-section" aria-labelledby="playlists-heading">
         <h1 id="playlists-heading">My <span class="accent">Playlists</span></h1>
         <p>Your saved music, all in one place.</p>
+        {% for message in get_flashed_messages(category_filter=['playlist-error']) %}
+        <p class="auth-error" role="alert">{{ message }}</p>
+        {% endfor %}
         {% if playlists %}
         <ul class="playlist-list">
             {% for playlist in playlists %}
             <li class="playlist-card">
-                <h2>{{ playlist.playlist_name }}</h2>
-                <p>{{ playlist.song_count }} {{ 'song' if playlist.song_count == 1 else 'songs' }}</p>
+                <a class="playlist-link" href="{{ url_for('playlists', playlist_id=playlist.playlist_id) }}"{% if selected_playlist and selected_playlist.playlist_id == playlist.playlist_id %} aria-current="true"{% endif %}>
+                    <h2>{{ playlist.playlist_name }}</h2>
+                    <p>{{ playlist.song_count }} {{ 'song' if playlist.song_count == 1 else 'songs' }}</p>
+                </a>
+                <div class="playlist-actions">
+                    <button type="button" class="uploadFile secondary" data-rename-playlist aria-expanded="false" aria-controls="playlist-rename-{{ playlist.playlist_id }}">Rename</button>
+                    <form class="playlist-delete-form" action="{{ url_for('manage_playlist', playlist_id=playlist.playlist_id, action='delete') }}" method="post">
+                        <input type="hidden" name="csrf_token" value="{{ session['playlist_remove_token'] }}">
+                        <input type="hidden" name="selected_playlist_id" value="{{ selected_playlist.playlist_id if selected_playlist else '' }}">
+                        <button type="submit" class="uploadFile secondary">Delete</button>
+                    </form>
+                </div>
+                <form id="playlist-rename-{{ playlist.playlist_id }}" class="playlist-rename-form" action="{{ url_for('manage_playlist', playlist_id=playlist.playlist_id, action='rename') }}" method="post" hidden>
+                    <input type="hidden" name="csrf_token" value="{{ session['playlist_remove_token'] }}">
+                    <input type="hidden" name="selected_playlist_id" value="{{ selected_playlist.playlist_id if selected_playlist else '' }}">
+                    <label for="playlist-rename-name-{{ playlist.playlist_id }}">Playlist name</label>
+                    <input id="playlist-rename-name-{{ playlist.playlist_id }}" name="playlist_name" type="text" value="{{ playlist.playlist_name }}" maxlength="255" required>
+                    <div class="playlist-actions">
+                        <button type="submit" class="uploadFile secondary">Save</button>
+                        <button type="button" class="uploadFile secondary" data-cancel-rename>Cancel</button>
+                    </div>
+                </form>
             </li>
             {% endfor %}
         </ul>
         {% else %}
         <p class="playlist-card playlist-empty">No playlists yet. Your saved playlists will appear here.</p>
         {% endif %}
+        {% if selected_playlist %}
+        <section class="suggested_music" aria-labelledby="playlist-songs-heading">
+            <div class="results-heading">
+                <div>
+                    <h2 id="playlist-songs-heading">{{ selected_playlist.playlist_name }}</h2>
+                    {% if not songs %}<p>This playlist is empty.</p>{% endif %}
+                </div>
+            </div>
+            {% if songs %}
+            <div class="table-scroll">
+                <table class="table">
+                    <thead><tr>
+                        <th class="table-header" scope="col">Song Title</th>
+                        <th class="table-header" scope="col">Artist</th>
+                        <th class="table-header" scope="col">Remove</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for song in songs %}
+                        <tr class="table-row">
+                            <td>{{ song.title }}</td>
+                            <td>{{ song.artist }}</td>
+                            <td>
+                                <form action="{{ url_for('remove_song_from_playlist', playlist_id=selected_playlist.playlist_id, song_id=song.song_id) }}" method="post">
+                                    <input type="hidden" name="csrf_token" value="{{ session['playlist_remove_token'] }}">
+                                    <button type="submit" class="uploadFile secondary">Remove</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </section>
+        {% endif %}
     </section>
 </main>
+<script>
+    document.querySelectorAll('[data-rename-playlist]').forEach(button => {
+        const form = document.getElementById(button.getAttribute('aria-controls'));
+        const actions = button.closest('.playlist-actions');
+        button.addEventListener('click', () => {
+            form.hidden = false;
+            actions.hidden = true;
+            button.setAttribute('aria-expanded', 'true');
+            form.elements.playlist_name.focus();
+            form.elements.playlist_name.select();
+        });
+        form.querySelector('[data-cancel-rename]').addEventListener('click', () => {
+            form.reset();
+            form.hidden = true;
+            actions.hidden = false;
+            button.setAttribute('aria-expanded', 'false');
+            button.focus();
+        });
+    });
+    document.querySelectorAll('.playlist-delete-form').forEach(form => {
+        form.addEventListener('submit', event => {
+            if (!window.confirm('Delete this playlist?')) event.preventDefault();
+        });
+    });
+</script>
 {% endblock %}

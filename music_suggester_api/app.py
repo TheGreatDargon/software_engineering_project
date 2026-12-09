@@ -1,7 +1,8 @@
 import os
 import io
 import mysql.connector
-from flask import Flask, render_template, request, redirect, url_for, session, jsonify
+from secrets import compare_digest, token_urlsafe
+from flask import Flask, render_template, request, redirect, url_for, session, jsonify, abort, flash
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 from db import get_db_connection
@@ -54,6 +55,18 @@ def create_app(test_config=None):
             song['score'] = None
         return songs
 
+    def get_user_playlists(db):
+        cursor = db.cursor(dictionary=True)
+        try:
+            cursor.execute(
+                "SELECT playlist_id, playlist_name FROM playlists "
+                "WHERE user_id = %s ORDER BY playlist_name",
+                (session['user_id'],)
+            )
+            return cursor.fetchall()
+        finally:
+            cursor.close()
+
     @app.route('/home', methods=['GET', 'POST'])
     def home():
         if request.method == 'POST':
@@ -70,9 +83,22 @@ def create_app(test_config=None):
                 print(f"Could not load recommendations: {e}")
                 songs, error = [], 'Could not load songs from the library.'
 
+            user_playlists, playlist_error = [], None
+            if session.get('user_id') is not None and songs:
+                try:
+                    db = get_db_connection()
+                    try:
+                        user_playlists = get_user_playlists(db)
+                    finally:
+                        db.close()
+                except mysql.connector.Error as e:
+                    print(f"Could not load playlists: {e}")
+                    playlist_error = 'Could not load playlists. Please try again.'
+
             return jsonify(
                 recommendations=render_template(
-                    '_recommendations.html', songs=songs, error=error
+                    '_recommendations.html', songs=songs, error=error,
+                    playlists=user_playlists, playlist_error=playlist_error
                 ),
             )
 
@@ -172,11 +198,225 @@ def create_app(test_config=None):
         session.clear()
         return redirect(url_for('home'))
 
+    @app.route('/playlists', methods=['POST'])
+    def create_playlist():
+        if session.get('user_id') is None:
+            return jsonify(error='Please sign in to create a playlist.'), 401
+
+        # JSON requests cannot be submitted by a cross-site HTML form.
+        if not request.is_json:
+            return jsonify(error='Send the playlist name as JSON.'), 415
+        data = request.get_json(silent=True)
+        name = data.get('playlist_name') if isinstance(data, dict) else None
+        if not isinstance(name, str) or not name.strip():
+            return jsonify(error='Enter a playlist name.'), 400
+        name = name.strip()
+        if len(name) > 255:
+            return jsonify(error='Playlist names must be 255 characters or fewer.'), 400
+
+        db = None
+        try:
+            db = get_db_connection()
+            cursor = db.cursor()
+            try:
+                cursor.execute(
+                    "INSERT INTO playlists (user_id, playlist_name) VALUES (%s, %s)",
+                    (session['user_id'], name)
+                )
+            finally:
+                cursor.close()
+            user_playlists = get_user_playlists(db)
+            db.commit()
+        except mysql.connector.Error as error:
+            if db is not None:
+                db.rollback()
+            print(f"Could not create playlist: {error}")
+            return jsonify(error='Could not create playlist. Please try again.'), 500
+        finally:
+            if db is not None:
+                db.close()
+
+        return jsonify(playlists=user_playlists, message='Playlist created.'), 201
+
+    @app.route('/playlists/songs', methods=['POST'])
+    def add_song_to_playlist():
+        if session.get('user_id') is None:
+            return jsonify(error='Please sign in to add songs to a playlist.'), 401
+        if not request.is_json:
+            return jsonify(error='Send the playlist and song IDs as JSON.'), 415
+        data = request.get_json(silent=True)
+        playlist_id = data.get('playlist_id') if isinstance(data, dict) else None
+        song_id = data.get('song_id') if isinstance(data, dict) else None
+        if any(type(value) is not int or not 1 <= value <= 2147483647
+               for value in (playlist_id, song_id)):
+            return jsonify(error='Choose a valid playlist and song.'), 400
+
+        db = cursor = None
+        try:
+            db = get_db_connection()
+            db.start_transaction()
+            cursor = db.cursor(dictionary=True)
+            # Serialize additions to this playlist before reading its positions.
+            cursor.execute(
+                "SELECT playlist_id FROM playlists "
+                "WHERE playlist_id = %s AND user_id = %s FOR UPDATE",
+                (playlist_id, session['user_id'])
+            )
+            if cursor.fetchone() is None:
+                db.rollback()
+                return jsonify(error='Playlist not found.'), 404
+            cursor.execute("SELECT song_id FROM songs WHERE song_id = %s", (song_id,))
+            if cursor.fetchone() is None:
+                db.rollback()
+                return jsonify(error='Song not found in the library.'), 404
+            cursor.execute(
+                "SELECT song_id FROM playlist_songs WHERE playlist_id = %s AND song_id = %s",
+                (playlist_id, song_id)
+            )
+            if cursor.fetchone() is not None:
+                db.rollback()
+                return jsonify(error='This song is already in that playlist.'), 409
+            cursor.execute(
+                "SELECT COALESCE(MAX(position), 0) + 1 AS next_position "
+                "FROM playlist_songs WHERE playlist_id = %s",
+                (playlist_id,)
+            )
+            position = cursor.fetchone()['next_position']
+            cursor.execute(
+                "INSERT INTO playlist_songs (playlist_id, song_id, position) VALUES (%s, %s, %s)",
+                (playlist_id, song_id, position)
+            )
+            db.commit()
+        except mysql.connector.Error as error:
+            if db is not None:
+                db.rollback()
+            if error.errno == mysql.connector.errorcode.ER_DUP_ENTRY:
+                return jsonify(error='This song is already in that playlist.'), 409
+            print(f"Could not add song to playlist: {error}")
+            return jsonify(error='Could not add song to playlist. Please try again.'), 500
+        finally:
+            if cursor is not None:
+                cursor.close()
+            if db is not None:
+                db.close()
+
+        return jsonify(message='Song added to playlist.'), 201
+
+    @app.route('/playlists/<int:playlist_id>/songs/<int:song_id>/remove', methods=['POST'])
+    def remove_song_from_playlist(playlist_id, song_id):
+        if session.get('user_id') is None:
+            return redirect(url_for('login'))
+
+        token = session.get('playlist_remove_token')
+        if not token or not compare_digest(
+            request.form.get('csrf_token', '').encode(), token.encode()
+        ):
+            abort(400)
+
+        db = cursor = None
+        try:
+            db = get_db_connection()
+            cursor = db.cursor()
+            # Delete only this user's playlist-song relationship.
+            cursor.execute(
+                "DELETE ps FROM playlist_songs AS ps "
+                "JOIN playlists AS p ON ps.playlist_id = p.playlist_id "
+                "WHERE ps.playlist_id = %s AND ps.song_id = %s AND p.user_id = %s",
+                (playlist_id, song_id, session['user_id'])
+            )
+            if cursor.rowcount == 0:
+                db.rollback()
+                abort(404)
+            db.commit()
+        except mysql.connector.Error as error:
+            if db is not None:
+                db.rollback()
+            print(f"Could not remove song from playlist: {error}")
+            return jsonify(error='Could not remove song from playlist. Please try again.'), 500
+        finally:
+            if cursor is not None:
+                cursor.close()
+            if db is not None:
+                db.close()
+
+        return redirect(url_for('playlists', playlist_id=playlist_id), code=303)
+
+    @app.route('/playlists/<int:playlist_id>/<action>', methods=['POST'])
+    def manage_playlist(playlist_id, action):
+        if action not in ('rename', 'delete'):
+            abort(404)
+        if session.get('user_id') is None:
+            return redirect(url_for('login'))
+
+        token = session.get('playlist_remove_token')
+        if not token or not compare_digest(
+            request.form.get('csrf_token', '').encode(), token.encode()
+        ):
+            abort(400)
+
+        selected_id = request.form.get('selected_playlist_id', type=int)
+        return_url = url_for('playlists', playlist_id=selected_id)
+        if action == 'rename':
+            name = request.form.get('playlist_name', '').strip()
+            if not name or len(name) > 255:
+                flash(
+                    'Enter a playlist name.' if not name else
+                    'Playlist names must be 255 characters or fewer.',
+                    'playlist-error'
+                )
+                return redirect(return_url, code=303)
+
+        db = cursor = None
+        try:
+            db = get_db_connection()
+            db.start_transaction()
+            cursor = db.cursor(dictionary=True)
+            # Check ownership even when renaming to the current name.
+            cursor.execute(
+                "SELECT playlist_id FROM playlists "
+                "WHERE playlist_id = %s AND user_id = %s FOR UPDATE",
+                (playlist_id, session['user_id'])
+            )
+            if cursor.fetchone() is None:
+                db.rollback()
+                abort(404)
+            if action == 'rename':
+                cursor.execute(
+                    "UPDATE playlists SET playlist_name = %s "
+                    "WHERE playlist_id = %s AND user_id = %s",
+                    (name, playlist_id, session['user_id'])
+                )
+            else:
+                cursor.execute(
+                    "DELETE FROM playlists WHERE playlist_id = %s AND user_id = %s",
+                    (playlist_id, session['user_id'])
+                )
+                if selected_id == playlist_id:
+                    return_url = url_for('playlists')
+            db.commit()
+        except mysql.connector.Error as error:
+            if db is not None:
+                db.rollback()
+            print(f"Could not {action} playlist: {error}")
+            flash(f'Could not {action} playlist. Please try again.', 'playlist-error')
+            return redirect(url_for('playlists', playlist_id=selected_id), code=303)
+        finally:
+            if cursor is not None:
+                cursor.close()
+            if db is not None:
+                db.close()
+
+        return redirect(return_url, code=303)
+
     @app.route('/playlists')
     def playlists():
         if session.get('user_id') is None:
             return redirect(url_for('login'))
 
+        if 'playlist_remove_token' not in session:
+            session['playlist_remove_token'] = token_urlsafe(32)
+
+        selected_playlist, playlist_songs = None, []
         db = get_db_connection()
         try:
             cursor = db.cursor(dictionary=True)
@@ -193,12 +433,33 @@ def create_app(test_config=None):
                     (session['user_id'],)
                 )
                 user_playlists = cursor.fetchall()
+                if 'playlist_id' in request.args:
+                    playlist_id = request.args.get('playlist_id', type=int)
+                    selected_playlist = next(
+                        (playlist for playlist in user_playlists
+                         if playlist['playlist_id'] == playlist_id), None
+                    )
+                    if selected_playlist is None:
+                        abort(404)
+                    cursor.execute(
+                        "SELECT s.song_id, s.title, s.artist "
+                        "FROM playlist_songs ps "
+                        "JOIN songs s ON ps.song_id = s.song_id "
+                        "JOIN playlists p ON ps.playlist_id = p.playlist_id "
+                        "WHERE ps.playlist_id = %s AND p.user_id = %s "
+                        "ORDER BY ps.position",
+                        (playlist_id, session['user_id'])
+                    )
+                    playlist_songs = cursor.fetchall()
             finally:
                 cursor.close()
         finally:
             db.close()
 
-        return render_template('playlists.html', playlists=user_playlists)
+        return render_template(
+            'playlists.html', playlists=user_playlists,
+            selected_playlist=selected_playlist, songs=playlist_songs
+        )
 
     return app
 
