@@ -642,18 +642,32 @@ td:nth-child(2) {
     overflow-wrap: anywhere;
 }
 
-.playlist-card h2 {
+.playlist-name {
+    display: block;
+    font-size: clamp(1.2rem, 3vw, 1.6rem);
+    font-weight: 700;
     margin-bottom: .35rem;
+}
+
+.playlist-song-count {
+    display: block;
+    color: var(--muted);
+    line-height: 1.5;
 }
 
 .playlist-link {
     display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
     color: inherit;
-    text-decoration: none;
+    text-align: left;
+    cursor: pointer;
 }
 
 .playlist-card:has(.playlist-link:hover),
-.playlist-card:has(.playlist-link[aria-current="true"]) {
+.playlist-card:has(.playlist-link[aria-expanded="true"]) {
     border-color: var(--accent);
 }
 

@@ -304,7 +304,10 @@ def create_app(test_config=None):
 
     @app.route('/playlists/<int:playlist_id>/songs/<int:song_id>/remove', methods=['POST'])
     def remove_song_from_playlist(playlist_id, song_id):
+        wants_json = request.accept_mimetypes.best == 'application/json'
         if session.get('user_id') is None:
+            if wants_json:
+                return jsonify(error='Please sign in to remove songs from a playlist.'), 401
             return redirect(url_for('login'))
 
         token = session.get('playlist_remove_token')
@@ -339,7 +342,9 @@ def create_app(test_config=None):
             if db is not None:
                 db.close()
 
-        return redirect(url_for('playlists', playlist_id=playlist_id), code=303)
+        if wants_json:
+            return jsonify(message='Song removed from playlist.')
+        return redirect(url_for('playlists'), code=303)
 
     @app.route('/playlists/<int:playlist_id>/<action>', methods=['POST'])
     def manage_playlist(playlist_id, action):
@@ -413,10 +418,12 @@ def create_app(test_config=None):
         if session.get('user_id') is None:
             return redirect(url_for('login'))
 
+        if 'playlist_id' in request.args:
+            return redirect(url_for('playlists'))
+
         if 'playlist_remove_token' not in session:
             session['playlist_remove_token'] = token_urlsafe(32)
 
-        selected_playlist, playlist_songs = None, []
         db = get_db_connection()
         try:
             cursor = db.cursor(dictionary=True)
@@ -433,33 +440,28 @@ def create_app(test_config=None):
                     (session['user_id'],)
                 )
                 user_playlists = cursor.fetchall()
-                if 'playlist_id' in request.args:
-                    playlist_id = request.args.get('playlist_id', type=int)
-                    selected_playlist = next(
-                        (playlist for playlist in user_playlists
-                         if playlist['playlist_id'] == playlist_id), None
-                    )
-                    if selected_playlist is None:
-                        abort(404)
+                playlists_by_id = {}
+                for playlist in user_playlists:
+                    playlist['songs'] = []
+                    playlists_by_id[playlist['playlist_id']] = playlist
+                if user_playlists:
                     cursor.execute(
-                        "SELECT s.song_id, s.title, s.artist "
+                        "SELECT ps.playlist_id, s.song_id, s.title, s.artist "
                         "FROM playlist_songs ps "
                         "JOIN songs s ON ps.song_id = s.song_id "
                         "JOIN playlists p ON ps.playlist_id = p.playlist_id "
-                        "WHERE ps.playlist_id = %s AND p.user_id = %s "
-                        "ORDER BY ps.position",
-                        (playlist_id, session['user_id'])
+                        "WHERE p.user_id = %s "
+                        "ORDER BY ps.playlist_id, ps.position",
+                        (session['user_id'],)
                     )
-                    playlist_songs = cursor.fetchall()
+                    for song in cursor.fetchall():
+                        playlists_by_id[song['playlist_id']]['songs'].append(song)
             finally:
                 cursor.close()
         finally:
             db.close()
 
-        return render_template(
-            'playlists.html', playlists=user_playlists,
-            selected_playlist=selected_playlist, songs=playlist_songs
-        )
+        return render_template('playlists.html', playlists=user_playlists)
 
     return app
 
