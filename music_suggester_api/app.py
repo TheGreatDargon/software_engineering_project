@@ -38,9 +38,6 @@ def create_app(test_config=None):
         return redirect(url_for("home"))
 
     def get_recommendations(file, limit=10):
-        # Songs from the library for the Recommended Songs table.
-        # TODO: no similarity scores yet; each song gets score=None ("—").
-        # Once the FFT comparison is stored/computed, set score and sort by it.
         db = get_db_connection()
         try:
 
@@ -48,8 +45,11 @@ def create_app(test_config=None):
             try:
                 freq_input, mag_input, track_length1 = FFT.analyizeFFT(file)
                 cursor.execute(
-                    "SELECT frequency_features "
-                    "FROM song_audio_features "
+                    "SELECT s.song_id, s.title, s.artist, s.youtube_url, "
+                    "       f.frequency_features "
+                    "FROM songs s "
+                    "JOIN song_audio_features f ON f.song_id = s.song_id "
+                    "ORDER BY s.title, s.artist "
                     "LIMIT %s",
                     (limit,)
                 )
@@ -104,7 +104,6 @@ def create_app(test_config=None):
     @app.route('/home', methods=['GET', 'POST'])
     def home():
         if request.method == 'POST':
-            # Called by fetch() in javascript.js: return only the table HTML.
             file = request.files.get('uploaded_file')
             if not file or file.filename == '':
                 return 'No file uploaded', 400
