@@ -77,13 +77,13 @@ cursor.execute("SELECT * from song_audio_features")
 tables = cursor.fetchall()
 if not tables:
 
+    ###CHANGE FILEPATH TO WHERE EVER YOUR ABSOLUTE PATH IS FOR MUSIC
     for file in Path("/Users/gavinpennycuff/Downloads/git_repo/software_engineering_project/.music_files").iterdir():
         print(str(file))
         #I think only magnitude is needed but maybe we should store all 3?
         freq_DB, mag_DB, track_length2 = analyizeFFT(file)
 
         jsonpayload = { #tolist is to make it possible to save in a json file
-            #"freqency": freq_DB.real.tolist(),
             "magnitude": mag_DB.real.tolist()
         }
         jsonstring = json.dumps(jsonpayload)

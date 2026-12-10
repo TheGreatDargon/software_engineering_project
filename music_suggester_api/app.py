@@ -3,6 +3,10 @@ import io
 import mysql.connector
 import FFT
 import numpy as np
+import json
+import re
+import ast
+import math
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
@@ -54,11 +58,34 @@ def create_app(test_config=None):
             db.close()
 
         for song in songs:
-            float_array = np.array(list(song.values()), dtype=float)
-            print(float_array)
-            #will return a float that we might want to type cast to an int for easy use
-            song['score'] = FFT.cosine_sim(mag_input, float_array) * 100
+            #song is a database column named frequency_features that points to a dictionary 
+            #with key "magnitude" pointing to a singular float array
+            mag_db = getMagData(song)
+
+            #will return a float cut off after 2 decimal places.
+            song['score'] = math.trunc(FFT.cosine_sim(mag_input, mag_db) * 100 * 100)/100
+        #process takes 13 seconds for 4 songs so it might take over a minute for the 
+        #25 songs currently in the database.
         return songs
+    
+    #create a new function to get the actual float array extracted from the stuff in the db
+    def getMagData(raw: dict): #really banking on song being a string
+        if not isinstance(raw, dict):
+            raise ValueError(f"Expected a JSON object/dict, got {type(parsed).__name__}")
+        dir = "frequency_features"
+        #values becomes a string "magnitude: {listoffloats}"
+        jsonDict = raw[dir]
+
+        if isinstance(jsonDict, str):
+            inner_data = json.loads(jsonDict)
+        elif isinstance(jsonDict, dict):
+            inner_data = jsonDict
+        else:
+            raise ValueError(f"Unexpected frequency_features type: {type(jsonDict).__name__}")
+
+        values = inner_data['magnitude']
+        return [float(x) for x in values]
+
 
     @app.route('/home', methods=['GET', 'POST'])
     def home():
