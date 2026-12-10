@@ -4,7 +4,7 @@ const audioPlayer = document.getElementById('audioPlayer');
 const audioSlider = document.getElementById('slider')
 const playButton = document.getElementById('playButton');
 const playIcon = document.getElementById('playIcon');
-const audioPlayerVisual = playButton.closest('.audioPlayerVisual');
+const audioPlayerVisual = playButton?.closest('.audioPlayerVisual');
 const dropZone = document.getElementById('drop-zone');
 const trackCard = document.getElementById('track-card');
 const resultsSection = document.getElementById('results');
@@ -16,7 +16,7 @@ const playerStatus = document.getElementById('player-status');
 const clearTrackButton = document.getElementById('clear-track');
 const findSimilarButton = document.getElementById('find-similar');
 const recommendationTable = document.querySelector('#results table.table');
-const headers = Array.from(recommendationTable.querySelectorAll('th.table-header'));
+const headers = Array.from(recommendationTable?.querySelectorAll('th.table-header') ?? []);
 let selectionVersion = 0;
 let selectedAudioURL = null;
 let playbackRequestVersion = 0;
@@ -44,23 +44,6 @@ function loadMetadataTools() {
         });
     }
     return metadataToolsPromise;
-}
-
-var player;
-function onYouTubeIframeAPIReady() {
-    player = new YT.Player('youtubeButton', {
-        height: '0',
-        width: '0',
-        videoId: '6-gUFisDUvM?si=R0VMdl2i4ZBISjVe', // Replace with your video ID
-    });
-}
-
-function playVideo() {
-    if (player) player.playVideo();
-}
-
-function stopVideo() {
-    if (player) player.pauseVideo();
 }
 
 // Sorting Table Javascript
@@ -114,11 +97,138 @@ headers.forEach((header, index) => {
     });
 });
 
-// Audio Javascript
+// Playlist dropdowns use native popovers for toggling and outside click dismissal
+function positionPlaylistDropdown(menu) {
+    if (!menu.matches(':popover-open')) return;
+    const button = menu.previousElementSibling.getBoundingClientRect();
+    const gap = 8;
+    const left = Math.max(gap, Math.min(button.right - menu.offsetWidth,
+        window.innerWidth - menu.offsetWidth - gap));
+    const top = button.bottom + gap + menu.offsetHeight <= window.innerHeight - gap
+        ? button.bottom + gap
+        : Math.max(gap, button.top - menu.offsetHeight - gap);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+}
 
-audioInput.addEventListener('change', () => {
-    // Once backend is setup fetch the cover art for the song
-})
+// Capture beforetoggle so this also works for rows inserted after an upload
+recommendationTable?.addEventListener('beforetoggle', event => {
+    const menu = event.target;
+    if (!menu.matches('.playlist-dropdown') || event.newState !== 'open') return;
+    requestAnimationFrame(() => positionPlaylistDropdown(menu));
+}, true);
+
+recommendationTable?.addEventListener('click', event => {
+    const button = event.target.closest('[data-create-playlist]');
+    if (!button) return;
+    const menu = button.closest('.playlist-dropdown');
+    const form = menu.querySelector('.playlist-create-form');
+    menu.querySelector('.playlist-status').textContent = '';
+    form.hidden = !form.hidden;
+    button.setAttribute('aria-expanded', String(!form.hidden));
+    positionPlaylistDropdown(menu);
+    if (!form.hidden) form.elements.playlist_name.focus({ preventScroll: true });
+});
+
+recommendationTable?.addEventListener('click', async event => {
+    const option = event.target.closest('.playlist-option');
+    if (!option || option.disabled) return;
+    const menu = option.closest('.playlist-dropdown');
+    if (menu.dataset.addingSong) return;
+    menu.dataset.addingSong = 'true';
+    option.disabled = true;
+    const status = menu.querySelector('.playlist-status');
+    const rowStatus = menu.nextElementSibling;
+    rowStatus.textContent = '';
+    status.textContent = 'Adding song…';
+    positionPlaylistDropdown(menu);
+    try {
+        const response = await fetch(menu.dataset.addSongUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                playlist_id: Number(option.dataset.playlistId),
+                song_id: Number(menu.dataset.songId)
+            })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not add song to playlist. Please try again.');
+        status.textContent = '';
+        rowStatus.textContent = data.message;
+        if (menu.matches(':popover-open')) menu.hidePopover();
+    } catch (error) {
+        status.textContent = error.message;
+        if (!menu.matches(':popover-open')) rowStatus.textContent = error.message;
+    } finally {
+        delete menu.dataset.addingSong;
+        option.disabled = false;
+        positionPlaylistDropdown(menu);
+    }
+});
+
+recommendationTable?.addEventListener('submit', async event => {
+    const form = event.target;
+    if (!form.matches('.playlist-create-form')) return;
+    event.preventDefault();
+    const menu = form.closest('.playlist-dropdown');
+    const status = menu.querySelector('.playlist-status');
+    const input = form.elements.playlist_name;
+    const name = input.value.trim();
+    if (!name || Array.from(name).length > 255) {
+        status.textContent = !name ? 'Enter a playlist name.'
+            : 'Playlist names must be 255 characters or fewer.';
+        positionPlaylistDropdown(menu);
+        input.focus({ preventScroll: true });
+        return;
+    }
+    const submit = form.querySelector('[type="submit"]');
+    if (submit.disabled) return;
+    submit.disabled = input.disabled = true;
+    status.textContent = 'Creating playlist…';
+    positionPlaylistDropdown(menu);
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ playlist_name: name })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not create playlist. Please try again.');
+        recommendationTable.querySelectorAll('.playlist-options').forEach(list => {
+            const options = data.playlists.map(playlist => {
+                const option = document.createElement('button');
+                option.type = 'button';
+                option.className = 'playlist-option';
+                option.dataset.playlistId = playlist.playlist_id;
+                option.textContent = playlist.playlist_name;
+                return option;
+            });
+            list.replaceChildren(...options);
+            positionPlaylistDropdown(list.closest('.playlist-dropdown'));
+        });
+        status.textContent = data.message;
+        form.reset();
+        form.hidden = true;
+        menu.querySelector('[data-create-playlist]').setAttribute('aria-expanded', 'false');
+    } catch (error) {
+        status.textContent = error.message;
+    } finally {
+        submit.disabled = input.disabled = false;
+        positionPlaylistDropdown(menu);
+    }
+});
+
+// Close on scrolling or resizing rather than leaving a menu away from its button
+function closePlaylistDropdown(event) {
+    if (event.target instanceof Element && event.target.closest('.playlist-dropdown')) return;
+    recommendationTable.querySelector('.playlist-dropdown:popover-open')?.hidePopover();
+}
+if (recommendationTable) {
+    document.addEventListener('scroll', closePlaylistDropdown, true);
+    window.addEventListener('resize', closePlaylistDropdown);
+}
+
+// Audio Javascript
 
 async function playAudio() {
     if (!selectedAudioURL) return;
@@ -159,7 +269,7 @@ function isButtonPlaying(button) {
         : button.getAttribute('aria-pressed') === 'true';
 }
 
-playButton.addEventListener('click', () => {
+playButton?.addEventListener('click', () => {
     isButtonPlaying(playButton) ? stopAudio() : playAudio();
 });
 
@@ -258,9 +368,9 @@ async function handleFileSelection(event) {
     }
 }
 
-audioInput.addEventListener('change', handleFileSelection);
+audioInput?.addEventListener('change', handleFileSelection);
 
-audioSlider.addEventListener('change', () => {
+audioSlider?.addEventListener('change', () => {
     audioPlayer.volume = slider.value / 100;
 })
 
@@ -332,4 +442,212 @@ function initializePageInterface() {
     recommendationTable.querySelectorAll('[data-sort-column]').forEach(control => control.disabled = false);
 }
 
-initializePageInterface();
+if (audioInput && recommendationTable) initializePageInterface();
+
+// My Playlists page controls.
+if (document.querySelector('.playlists-section')) {
+    function initializePlaylistControls(root) {
+        root.querySelectorAll('[data-playlist-toggle]').forEach(button => {
+            button.addEventListener('click', () => {
+                const expand = button.getAttribute('aria-expanded') !== 'true';
+                root.querySelectorAll('[data-playlist-toggle]').forEach(toggle => {
+                    const open = toggle === button && expand;
+                    toggle.setAttribute('aria-expanded', String(open));
+                    document.getElementById(toggle.getAttribute('aria-controls')).hidden = !open;
+                });
+            });
+        });
+        root.querySelectorAll('[data-remove-song]').forEach(form => {
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                const card = form.closest('.playlist-card');
+                const status = card.querySelector('[data-playlist-status]');
+                const button = form.querySelector('button');
+                status.textContent = '';
+                button.disabled = true;
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST',
+                        headers: { Accept: 'application/json' },
+                        body: new FormData(form)
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok || response.redirected) {
+                        throw new Error(data.error || 'Could not remove song from playlist. Please try again.');
+                    }
+                    const row = form.closest('tr');
+                    const body = row.parentElement;
+                    row.remove();
+                    const count = body.rows.length;
+                    card.querySelector('[data-song-count]').textContent = `${count} ${count === 1 ? 'song' : 'songs'}`;
+                    if (count === 0) {
+                        body.closest('.table-scroll').remove();
+                        card.querySelector('[data-playlist-empty]').hidden = false;
+                    }
+                } catch (error) {
+                    status.textContent = error.message;
+                    button.disabled = false;
+                }
+            });
+        });
+        root.querySelectorAll('[data-rename-playlist]').forEach(button => {
+            const form = document.getElementById(button.getAttribute('aria-controls'));
+            const actions = button.closest('.playlist-actions');
+            const cancel = form.querySelector('[data-cancel-rename]');
+            button.addEventListener('click', () => {
+                form.hidden = false;
+                actions.hidden = true;
+                button.setAttribute('aria-expanded', 'true');
+                form.elements.playlist_name.focus();
+                form.elements.playlist_name.select();
+            });
+            cancel.addEventListener('click', () => {
+                form.reset();
+                form.hidden = true;
+                actions.hidden = false;
+                button.setAttribute('aria-expanded', 'false');
+                button.focus();
+            });
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                const submit = form.querySelector('[type="submit"]');
+                if (submit.disabled) return;
+                const card = form.closest('.playlist-card');
+                const status = card.querySelector('[data-playlist-status]');
+                const input = form.elements.playlist_name;
+                const body = new FormData(form);
+                status.textContent = '';
+                submit.disabled = cancel.disabled = input.disabled = true;
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST',
+                        headers: { Accept: 'application/json' },
+                        body
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok || response.redirected) {
+                        throw new Error(data.error || 'Could not rename playlist. Please try again.');
+                    }
+                    card.querySelector('.playlist-name').textContent = data.playlist_name;
+                    input.value = input.defaultValue = data.playlist_name;
+                    form.hidden = true;
+                    actions.hidden = false;
+                    button.setAttribute('aria-expanded', 'false');
+                    button.focus();
+                } catch (error) {
+                    status.textContent = error.message;
+                } finally {
+                    submit.disabled = cancel.disabled = input.disabled = false;
+                }
+            });
+        });
+        root.querySelectorAll('.playlist-delete-form').forEach(form => {
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                const submit = form.querySelector('[type="submit"]');
+                if (submit.disabled || !window.confirm('Delete this playlist?')) return;
+                const card = form.closest('.playlist-card');
+                const panelId = card.querySelector('[data-playlist-toggle]').getAttribute('aria-controls');
+                const status = card.querySelector('[data-playlist-status]');
+                status.textContent = '';
+                submit.disabled = true;
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST',
+                        headers: { Accept: 'application/json' },
+                        body: new FormData(form)
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok || response.redirected) {
+                        throw new Error(data.error || 'Could not delete playlist. Please try again.');
+                    }
+                    // Creation can replace the cards while this request is pending.
+                    root.querySelector(`#${panelId}`)?.closest('.playlist-card').remove();
+                    const list = root.querySelector('.playlist-list');
+                    const isEmpty = !list || list.children.length === 0;
+                    if (isEmpty) list?.remove();
+                    root.querySelector('[data-no-playlists]').hidden = !isEmpty;
+                } catch (error) {
+                    status.textContent = error.message;
+                } finally {
+                    submit.disabled = false;
+                }
+            });
+        });
+    }
+    const content = document.querySelector('[data-playlists-content]');
+    initializePlaylistControls(content);
+
+    const createButton = document.getElementById('create-playlist-button');
+    const createForm = document.getElementById('create-playlist-form');
+    const cancelButton = document.getElementById('create-playlist-cancel');
+    const createStatus = document.getElementById('create-playlist-status');
+    const nameInput = createForm.elements.playlist_name;
+    const submitButton = createForm.querySelector('[type="submit"]');
+
+    function closeCreateForm() {
+        createForm.reset();
+        createForm.hidden = true;
+        createButton.setAttribute('aria-expanded', 'false');
+    }
+
+    createButton.addEventListener('click', () => {
+        createForm.hidden = false;
+        createButton.setAttribute('aria-expanded', 'true');
+        createStatus.textContent = '';
+        nameInput.focus();
+    });
+    cancelButton.addEventListener('click', () => {
+        closeCreateForm();
+        createStatus.textContent = '';
+        createButton.focus();
+    });
+    createForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (submitButton.disabled) return;
+        const name = nameInput.value.trim();
+        if (!name || Array.from(name).length > 255) {
+            createStatus.textContent = !name ? 'Enter a playlist name.'
+                : 'Playlist names must be 255 characters or fewer.';
+            nameInput.focus();
+            return;
+        }
+        submitButton.disabled = nameInput.disabled = cancelButton.disabled = createButton.disabled = true;
+        createStatus.textContent = 'Creating playlist...';
+        let created = false;
+        try {
+            const response = await fetch(createForm.action, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ playlist_name: name })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Could not create playlist. Please try again.');
+            created = true;
+            const pageResponse = await fetch(createForm.dataset.playlistsUrl);
+            if (!pageResponse.ok || pageResponse.redirected) throw new Error('Could not refresh playlists.');
+            const page = new DOMParser().parseFromString(await pageResponse.text(), 'text/html');
+            const updated = page.querySelector('[data-playlists-content]');
+            if (!updated) throw new Error('Could not refresh playlists.');
+            const expanded = content.querySelector('[data-playlist-toggle][aria-expanded="true"]')?.getAttribute('aria-controls');
+            content.replaceChildren(...updated.childNodes);
+            initializePlaylistControls(content);
+            if (expanded) {
+                const toggle = content.querySelector(`[aria-controls="${expanded}"]`);
+                if (toggle) {
+                    toggle.setAttribute('aria-expanded', 'true');
+                    document.getElementById(expanded).hidden = false;
+                }
+            }
+            closeCreateForm();
+            createStatus.textContent = data.message;
+        } catch (error) {
+            createStatus.textContent = created
+                ? 'Playlist created, but the list could not refresh. Please refresh the page.'
+                : error.message;
+        } finally {
+            submitButton.disabled = nameInput.disabled = cancelButton.disabled = createButton.disabled = false;
+            if (createForm.hidden) createButton.focus();
+        }
+    });
+}

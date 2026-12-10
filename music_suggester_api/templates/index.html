@@ -85,6 +85,9 @@
                         <th class="table-header" scope="col" data-sort-type="text"><button type="button" data-sort-column disabled>Artist<span class="sort-indicator" aria-hidden="true"></span></button></th>
                         <th class="table-header" scope="col" data-sort-type="number" data-sort-key="score" aria-sort="descending"><button type="button" data-sort-column disabled>Similarity<span class="sort-indicator" aria-hidden="true"></span></button></th>
                         <th class="table-header" scope="col">YouTube</th>
+                        {% if session.get('user_id') is not none %}
+                        <th class="table-header" scope="col"></th>
+                        {% endif %}
                     </tr></thead>
                     <tbody></tbody>
                 </table>
