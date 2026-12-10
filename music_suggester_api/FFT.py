@@ -77,15 +77,14 @@ cursor.execute("SELECT * from song_audio_features")
 tables = cursor.fetchall()
 if not tables:
 
-    for file in location.iterdir():
+    ###CHANGE FILEPATH TO WHERE EVER YOUR ABSOLUTE PATH IS FOR MUSIC
+    for file in Path("/Users/gavinpennycuff/Downloads/git_repo/software_engineering_project/.music_files").iterdir():
         print(str(file))
         #I think only magnitude is needed but maybe we should store all 3?
         freq_DB, mag_DB, track_length2 = analyizeFFT(file)
 
         jsonpayload = { #tolist is to make it possible to save in a json file
-            #"freqency": freq_DB.real.tolist(),
-            "magnitude": mag_DB.real.tolist(),
-            "length": track_length2
+            "magnitude": mag_DB.real.tolist()
         }
         jsonstring = json.dumps(jsonpayload)
         songid += 1
@@ -107,37 +106,37 @@ cursor.close()
 conn.close()
     
 #initiate input file given by user
-file = ".music_files/Doechii - Anxiety (Official Video).mp3"
-freq_input, mag_input, track_length1 = analyizeFFT(file)
-print(f"your input song is {file}")
-analyizeBPM(file) #Check Anxiety, a song that samples Somebody that I used to know, 
+#file = ".music_files/Doechii - Anxiety (Official Video).mp3"
+#freq_input, mag_input, track_length1 = analyizeFFT(file)
+#print(f"your input song is {file}")
+#analyizeBPM(file) #Check Anxiety, a song that samples Somebody that I used to know, 
                     #against somebody that I used to know
 
 #start database track checks
-file = ".music_files/Gotye - Somebody That I Used To Know (feat. Kimbra) [Official Music Video] 4.mp3"
-freq_DB, mag_DB, track_length2 = analyizeFFT(file)
-analyizeBPM(file)
+#file = ".music_files/Gotye - Somebody That I Used To Know (feat. Kimbra) [Official Music Video] 4.mp3"
+#freq_DB, mag_DB, track_length2 = analyizeFFT(file)
+#analyizeBPM(file)
 
 #cosine check on the two magnitudes, IDK if its that good
-score = cosine_sim(mag_input, mag_DB) * 100
-score = int(score)
-print(f"Similarity Score = {score}")
+#score = cosine_sim(mag_input, mag_DB) * 100
+#score = int(score)
+#print(f"Similarity Score = {score}")
 
-file = ".music_files/Labi Siffre - I Got The... (1975) 4.mp3"
-freq_DB, mag_DB, track_length2 = analyizeFFT(file)
-analyizeBPM(file)
+#file = ".music_files/Labi Siffre - I Got The... (1975) 4.mp3"
+#freq_DB, mag_DB, track_length2 = analyizeFFT(file)
+#analyizeBPM(file)
 
-score = cosine_sim(mag_input, mag_DB) * 100
-score = int(score)
-print(f"Similarity Score = {score}")
+#score = cosine_sim(mag_input, mag_DB) * 100
+#score = int(score)
+#print(f"Similarity Score = {score}")
 
-file = ".music_files/The White Stripes - Seven Nation Army (Official Music Video) 4.mp3"
-freq_DB, mag_DB, track_length2 = analyizeFFT(file)
-analyizeBPM(file)
+#file = ".music_files/The White Stripes - Seven Nation Army (Official Music Video) 4.mp3"
+#freq_DB, mag_DB, track_length2 = analyizeFFT(file)
+#analyizeBPM(file)
 
-score = cosine_sim(mag_input, mag_DB) * 100
-score = int(score)
-print(f"Similarity Score = {score}")
+#score = cosine_sim(mag_input, mag_DB) * 100
+#score = int(score)
+#print(f"Similarity Score = {score}")
 
 ##graph the results // extreamly computationally expensive and is just for testing/learning.
 #plt.subplots()
@@ -152,5 +151,5 @@ print(f"Similarity Score = {score}")
 #curnt.set_xlim([0,5000])
 
 
-plt.show()
+#plt.show()
 

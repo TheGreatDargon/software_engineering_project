@@ -1,6 +1,13 @@
 import os
 import io
 import mysql.connector
+import FFT
+import numpy as np
+import json
+import re
+import ast
+import math
+from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 from secrets import compare_digest, token_urlsafe
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, abort, flash
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -30,18 +37,19 @@ def create_app(test_config=None):
     def index():
         return redirect(url_for("home"))
 
-    def get_recommendations(limit=10):
+    def get_recommendations(file, limit=10):
         # Songs from the library for the Recommended Songs table.
         # TODO: no similarity scores yet; each song gets score=None ("—").
         # Once the FFT comparison is stored/computed, set score and sort by it.
         db = get_db_connection()
         try:
+
             cursor = db.cursor(dictionary=True)
             try:
+                freq_input, mag_input, track_length1 = FFT.analyizeFFT(file)
                 cursor.execute(
-                    "SELECT song_id, title, artist, youtube_url "
-                    "FROM songs "
-                    "ORDER BY title, artist "
+                    "SELECT frequency_features "
+                    "FROM song_audio_features "
                     "LIMIT %s",
                     (limit,)
                 )
@@ -52,8 +60,34 @@ def create_app(test_config=None):
             db.close()
 
         for song in songs:
-            song['score'] = None
+            #song is a database column named frequency_features that points to a dictionary 
+            #with key "magnitude" pointing to a singular float array
+            mag_db = getMagData(song)
+
+            #will return a float cut off after 2 decimal places.
+            song['score'] = math.trunc(FFT.cosine_sim(mag_input, mag_db) * 100 * 100)/100
+        #process takes 13 seconds for 4 songs so it might take over a minute for the 
+        #25 songs currently in the database.
         return songs
+    
+    #create a new function to get the actual float array extracted from the stuff in the db
+    def getMagData(raw: dict): #really banking on song being a string
+        if not isinstance(raw, dict):
+            raise ValueError(f"Expected a JSON object/dict, got {type(parsed).__name__}")
+        dir = "frequency_features"
+        #values becomes a string "magnitude: {listoffloats}"
+        jsonDict = raw[dir]
+
+        if isinstance(jsonDict, str):
+            inner_data = json.loads(jsonDict)
+        elif isinstance(jsonDict, dict):
+            inner_data = jsonDict
+        else:
+            raise ValueError(f"Unexpected frequency_features type: {type(jsonDict).__name__}")
+
+        values = inner_data['magnitude']
+        return [float(x) for x in values]
+
 
     def get_user_playlists(db):
         cursor = db.cursor(dictionary=True)
@@ -80,7 +114,7 @@ def create_app(test_config=None):
             print(file)
 
             try:
-                songs, error = get_recommendations(), None
+                songs, error = get_recommendations(file), None
             except mysql.connector.Error as e:
                 print(f"Could not load recommendations: {e}")
                 songs, error = [], 'Could not load songs from the library.'
