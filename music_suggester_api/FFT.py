@@ -7,6 +7,16 @@ import librosa
 from pathlib import Path
 import db
 
+NUM_BANDS = 256
+MIN_FREQ = 20.0          # Hz, roughly the bottom of human hearing
+SAMPLE_RATE = 22050
+TARGET_LEN = 60 * SAMPLE_RATE
+_pos_freqs = np.fft.rfftfreq(TARGET_LEN, 1 / SAMPLE_RATE)   # positive half of the spectrum
+_edges_hz = np.geomspace(MIN_FREQ, SAMPLE_RATE / 2, NUM_BANDS + 1)
+_BAND_STARTS = np.unique(np.searchsorted(_pos_freqs, _edges_hz[:-1]))
+AUDIO_EXTS = {'.mp3', '.wav', '.flac', '.ogg', '.m4a'}
+
+
 #call the function to run a file through FTT analysis
 def analyizeFFT(filePath):
     file = filePath
@@ -35,7 +45,13 @@ def analyizeFFT(filePath):
     #current Similarity score method only needs magnitude, graphing requires all 3 here
     return (freq, magnitude, N)
 
-    
+
+def band_features(magnitude):
+    #fft output is mirrored for real audio, so only the positive half carries information
+    half = magnitude[:len(_pos_freqs)]
+    sums = np.add.reduceat(half, _BAND_STARTS)
+    counts = np.diff(np.append(_BAND_STARTS, len(half)))
+    return (sums / counts).astype(np.float32)
 
 #I always make things harder than they need to be. Librosa has built in tempo check: https://librosa.org/doc-playground/0.7.2/generated/librosa.beat.tempo.html
 def analyizeBPM(filePath):
@@ -67,7 +83,16 @@ def mp3Convert(filePath):
 
 
 #first we get the info of .music_files into the database IF ITS EMPTY
-location = Path(".music_files")
+location = Path("../.music_files")
+
+def song_name_parts(file):
+    stem = file.stem
+    if " - " in stem:
+        artist, title = stem.split(" - ", 1)
+    else:
+        artist, title = "Unknown", stem
+    return artist.strip()[:255], title.strip()[:255]
+
 conn = db.get_db_connection()
 cursor = conn.cursor() #used as a pointer to go through the databse
 songid = 0
@@ -78,15 +103,16 @@ tables = cursor.fetchall()
 if not tables:
 
     ###CHANGE FILEPATH TO WHERE EVER YOUR ABSOLUTE PATH IS FOR MUSIC
-    for file in Path("/Users/gavinpennycuff/Downloads/git_repo/software_engineering_project/.music_files").iterdir():
+    for file in location.iterdir():
+        if not file.is_file() or file.suffix.lower() not in AUDIO_EXTS:
+            print(f"Skipping {file}")
+            continue
         print(str(file))
         #I think only magnitude is needed but maybe we should store all 3?
         freq_DB, mag_DB, track_length2 = analyizeFFT(file)
 
-        jsonpayload = { #tolist is to make it possible to save in a json file
-            "magnitude": mag_DB.real.tolist()
-        }
-        jsonstring = json.dumps(jsonpayload)
+        #Store as blob to drop size of data
+        freq_blob = band_features(mag_DB).tobytes()
         songid += 1
 
         #waveform_feature can't be null so im assuming that we are trying to store the mp3 as a json
@@ -97,7 +123,7 @@ if not tables:
         }
         wave_data = json.dumps(jsonpayload)
         
-        cursor.execute("INSERT INTO song_audio_features(song_id, waveform_features, frequency_features) VALUES (%s, %s, %s)", (songid, wave_data, jsonstring))
+        cursor.execute("INSERT INTO song_audio_features(song_id, waveform_features, frequency_features) VALUES (%s, %s, %s)", (songid, wave_data, freq_blob))
         conn.commit()
     print("Database populated sucessfully")
 
