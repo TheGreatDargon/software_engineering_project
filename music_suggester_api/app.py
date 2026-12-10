@@ -3,10 +3,8 @@ import io
 import mysql.connector
 import FFT
 import numpy as np
-import json
-import re
-import ast
 import math
+import tempfile
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 from secrets import compare_digest, token_urlsafe
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, abort, flash
@@ -37,56 +35,72 @@ def create_app(test_config=None):
     def index():
         return redirect(url_for("home"))
 
-    def get_recommendations(file, limit=10):
+    def load_library():
         db = get_db_connection()
         try:
-
             cursor = db.cursor(dictionary=True)
             try:
-                freq_input, mag_input, track_length1 = FFT.analyizeFFT(file)
+                #no ORDER BY / LIMIT: we need every song so we can pick the best matches
                 cursor.execute(
                     "SELECT s.song_id, s.title, s.artist, s.youtube_url, "
                     "       f.frequency_features "
                     "FROM songs s "
-                    "JOIN song_audio_features f ON f.song_id = s.song_id "
-                    "ORDER BY s.title, s.artist "
-                    "LIMIT %s",
-                    (limit,)
+                    "JOIN song_audio_features f ON f.song_id = s.song_id"
                 )
-                songs = cursor.fetchall()
+                rows = cursor.fetchall()
             finally:
                 cursor.close()
         finally:
             db.close()
 
-        for song in songs:
-            #song is a database column named frequency_features that points to a dictionary 
-            #with key "magnitude" pointing to a singular float array
-            mag_db = getMagData(song)
+        songs, vectors = [], []
+        for row in rows:
+            vec = getMagData(row)
+            songs.append({k: v for k, v in row.items() if k != 'frequency_features'})
+            vectors.append(vec / np.linalg.norm(vec))   #normalize to length 1 for cosine
+        if not vectors:
+            return songs, np.zeros((0, len(FFT._BAND_STARTS)), dtype=np.float32)
+        return songs, np.vstack(vectors)
 
+    def get_recommendations(file, limit=20):
+        suffix = os.path.splitext(secure_filename(file.filename))[1] or '.mp3'
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+            file.save(tmp)
+            tmp_path = tmp.name
+        try:
+            freq_input, mag_input, track_length1 = FFT.analyizeFFT(tmp_path)
+        finally:
+            os.remove(tmp_path)
+
+        input_vec = FFT.band_features(mag_input)
+        input_vec = input_vec / np.linalg.norm(input_vec)
+
+        # Matrix-Vector product to give all scores at once
+        scores = library_matrix @ input_vec
+
+        #highest scores first, keep the top `limit`
+        best = np.argsort(scores)[::-1][:limit]
+        songs = []
+        for i in best:
+            song = dict(library_songs[i])
             #will return a float cut off after 2 decimal places.
-            song['score'] = math.trunc(FFT.cosine_sim(mag_input, mag_db) * 100 * 100)/100
-        #process takes 13 seconds for 4 songs so it might take over a minute for the 
-        #25 songs currently in the database.
+            song['score'] = math.trunc(float(scores[i]) * 100 * 100)/100
+            songs.append(song)
         return songs
     
     #create a new function to get the actual float array extracted from the stuff in the db
-    def getMagData(raw: dict): #really banking on song being a string
-        if not isinstance(raw, dict):
-            raise ValueError(f"Expected a JSON object/dict, got {type(parsed).__name__}")
-        dir = "frequency_features"
-        #values becomes a string "magnitude: {listoffloats}"
-        jsonDict = raw[dir]
+    def getMagData(raw: dict):
+        blob = raw["frequency_features"]
+        vec = np.frombuffer(bytes(blob), dtype=np.float32)
+        if vec.shape != FFT._BAND_STARTS.shape:
+            raise ValueError(
+                f"song {raw.get('song_id')} has {vec.size} values, expected "
+                f"{FFT._BAND_STARTS.size}; repopulate song_audio_features"
+            )
+        return vec
 
-        if isinstance(jsonDict, str):
-            inner_data = json.loads(jsonDict)
-        elif isinstance(jsonDict, dict):
-            inner_data = jsonDict
-        else:
-            raise ValueError(f"Unexpected frequency_features type: {type(jsonDict).__name__}")
 
-        values = inner_data['magnitude']
-        return [float(x) for x in values]
+    library_songs, library_matrix = load_library()
 
 
     def get_user_playlists(db):

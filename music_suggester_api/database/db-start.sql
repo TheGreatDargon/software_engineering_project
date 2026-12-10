@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS song_uploads (
 CREATE TABLE IF NOT EXISTS song_audio_features (
     song_id INT PRIMARY KEY,
     waveform_features JSON NOT NULL,
-    frequency_features JSON NOT NULL,
+    frequency_features BLOB NOT NULL,
 
     FOREIGN KEY (song_id)
         REFERENCES songs(song_id) ON DELETE CASCADE
